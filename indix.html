@@ -1,0 +1,3766 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>肉雞模擬器 - 槍戰猛攻 FPS 版</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link href="https://fonts.googleapis.com/css2?family=Black+Ops+One&family=Noto+Sans+TC:wght@500;700;900&display=swap" rel="stylesheet">
+    <style>
+        * {
+            box-sizing: border-box;
+            user-select: none;
+            -webkit-user-select: none;
+            -webkit-touch-callout: none;
+        }
+        body, html {
+            margin: 0;
+            padding: 0;
+            width: 100%;
+            height: 100%;
+            overflow: hidden;
+            background-color: #0b0c10;
+            font-family: 'Noto Sans TC', sans-serif;
+            color: #ffffff;
+        }
+        .font-military {
+            font-family: 'Black Ops One', 'Noto Sans TC', sans-serif;
+        }
+        #gameCanvas {
+            display: block;
+            width: 100%;
+            height: 100%;
+            cursor: crosshair;
+        }
+        .weapon-btn {
+            transition: all 0.15s cubic-bezier(0.4, 0, 0.2, 1);
+            box-shadow: 0 4px 12px rgba(0, 0, 0, 0.6), inset 0 1px 0 rgba(255, 255, 255, 0.2);
+        }
+        .weapon-btn:active {
+            transform: scale(0.95);
+        }
+        .weapon-btn.active {
+            border-color: #facc15;
+            background: linear-gradient(135deg, rgba(234, 88, 12, 0.9), rgba(185, 28, 28, 0.95));
+            box-shadow: 0 0 18px rgba(250, 204, 21, 0.65), inset 0 1px 0 rgba(255, 255, 255, 0.4);
+        }
+        .tactical-panel {
+            background: linear-gradient(180deg, rgba(20, 24, 33, 0.94) 0%, rgba(11, 14, 20, 0.97) 100%);
+            border: 1px solid rgba(255, 255, 255, 0.14);
+            box-shadow: 0 20px 50px rgba(0, 0, 0, 0.85), inset 0 1px 0 rgba(255, 255, 255, 0.12);
+            backdrop-filter: blur(12px);
+        }
+        .tactical-card {
+            background: rgba(30, 36, 48, 0.78);
+            border: 1px solid rgba(255, 255, 255, 0.1);
+            transition: all 0.2s ease;
+        }
+        .tactical-card:hover {
+            border-color: rgba(250, 204, 21, 0.65);
+            transform: translateY(-2px);
+            background: rgba(40, 48, 64, 0.9);
+        }
+        .tactical-card.selected {
+            border: 2px solid #facc15;
+            background: linear-gradient(135deg, rgba(234, 88, 12, 0.25), rgba(30, 36, 48, 0.95));
+            box-shadow: 0 0 20px rgba(250, 204, 21, 0.3);
+        }
+        .menu-tab-btn.active {
+            background: linear-gradient(90deg, #ea580c, #dc2626);
+            color: #fff;
+            border-color: #facc15;
+        }
+        .custom-scroll::-webkit-scrollbar {
+            width: 6px;
+        }
+        .custom-scroll::-webkit-scrollbar-track {
+            background: rgba(0,0,0,0.3);
+            border-radius: 6px;
+        }
+        .custom-scroll::-webkit-scrollbar-thumb {
+            background: rgba(250, 204, 21, 0.5);
+            border-radius: 6px;
+        }
+        @keyframes pulseGlow {
+            0%, 100% { filter: drop-shadow(0 0 15px rgba(239, 68, 68, 0.8)); }
+            50% { filter: drop-shadow(0 0 30px rgba(250, 204, 21, 1)); }
+        }
+        .logo-glow {
+            animation: pulseGlow 2.2s infinite ease-in-out;
+        }
+        @keyframes crateShake {
+            0%, 100% { transform: rotate(0deg) scale(1); }
+            20% { transform: rotate(-6deg) scale(1.06); }
+            40% { transform: rotate(6deg) scale(1.08); }
+            60% { transform: rotate(-5deg) scale(1.1); }
+            80% { transform: rotate(5deg) scale(1.12); }
+        }
+        .crate-shaking {
+            animation: crateShake 0.55s ease-in-out infinite;
+        }
+        @keyframes achievementSlide {
+            0% { transform: translate(-50%, -120%); opacity: 0; }
+            15% { transform: translate(-50%, 0); opacity: 1; }
+            85% { transform: translate(-50%, 0); opacity: 1; }
+            100% { transform: translate(-50%, -120%); opacity: 0; }
+        }
+        .achievement-toast-anim {
+            animation: achievementSlide 3.6s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+        }
+    </style>
+</head>
+<body class="relative w-screen h-screen overflow-hidden select-none">
+
+    <!-- 主遊戲畫布 -->
+    <canvas id="gameCanvas"></canvas>
+
+    <!-- 即時成就解鎖通知橫幅 -->
+    <div id="achievementBanner" class="hidden fixed top-16 left-1/2 -translate-x-1/2 z-50 pointer-events-none">
+        <div class="bg-gradient-to-r from-amber-950/95 via-yellow-900/95 to-amber-950/95 border-2 border-yellow-400 rounded-2xl px-6 py-3 shadow-2xl flex items-center gap-3">
+            <span class="text-3xl">🏆</span>
+            <div>
+                <div class="text-[11px] font-black text-yellow-300 tracking-widest uppercase">成就解鎖 ACHIEVEMENT UNLOCKED</div>
+                <div id="achievementBannerTitle" class="text-base sm:text-lg font-black text-white">初出茅廬</div>
+                <div id="achievementBannerReward" class="text-xs font-bold text-amber-300">+200 代幣 / +15 肉雞幣</div>
+            </div>
+        </div>
+    </div>
+
+    <!-- 開場 LOGO 覆蓋層 -->
+    <div id="startOverlay" class="fixed inset-0 z-40 flex flex-col items-center justify-center bg-black/60 backdrop-blur-sm transition-opacity duration-500 p-4">
+        <div class="text-center max-w-2xl w-full p-6 sm:p-8 rounded-3xl border-2 border-yellow-500/50 bg-gradient-to-b from-gray-900/90 to-black/95 shadow-2xl">
+            <div class="inline-block px-3 py-1 mb-3 text-xs sm:text-sm font-black tracking-widest text-yellow-400 bg-red-950/80 border border-red-500/50 rounded-full">
+                FPS FIRST-PERSON ASSAULT // 50+ 現代軍火庫・存檔版
+            </div>
+            <h1 class="text-5xl sm:text-7xl font-black tracking-wider text-transparent bg-clip-text bg-gradient-to-b from-yellow-300 via-orange-500 to-red-600 logo-glow mb-2">
+                肉雞模擬器
+            </h1>
+            <p class="text-gray-300 text-sm sm:text-lg font-bold tracking-wide mb-6">
+                50把現代科幻名槍・全向滑鏟・建築攻堅・雲端存檔系統
+            </p>
+            <div class="flex flex-col sm:flex-row gap-3 justify-center">
+                <button id="enterMenuBtn" class="group relative inline-flex items-center justify-center px-8 py-4 text-lg sm:text-xl font-black text-white uppercase tracking-widest bg-gradient-to-r from-red-600 via-orange-600 to-yellow-500 rounded-2xl shadow-lg hover:scale-105 active:scale-95 transition-all duration-150 cursor-pointer border-2 border-yellow-300">
+                    <span>▶ 進入戰術主菜單</span>
+                </button>
+                <button onclick="downloadGameFile()" class="inline-flex items-center justify-center px-5 py-4 text-sm sm:text-base font-black text-cyan-200 bg-gray-800/90 hover:bg-gray-700 rounded-2xl border border-cyan-500/60 transition-all cursor-pointer">
+                    <span>💾 下載單機版 (.html)</span>
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <!-- 戰術主菜單覆蓋層 -->
+    <div id="mainMenuOverlay" class="hidden fixed inset-0 z-30 flex items-center justify-center bg-black/80 backdrop-blur-md p-2 sm:p-5">
+        <div class="tactical-panel w-full max-w-6xl h-[94vh] rounded-3xl flex flex-col overflow-hidden">
+            <!-- 主菜單頂部欄 -->
+            <div class="flex flex-wrap items-center justify-between gap-2 px-4 sm:px-6 py-3 border-b border-white/10 bg-black/40">
+                <div class="flex items-center gap-3">
+                    <span class="text-2xl sm:text-3xl">🐔</span>
+                    <div>
+                        <h2 class="text-lg sm:text-2xl font-black tracking-wider text-transparent bg-clip-text bg-gradient-to-r from-yellow-300 to-orange-500">
+                            戰術指揮中心 // MAIN MENU
+                        </h2>
+                        <p class="text-[11px] sm:text-xs text-gray-400">全自動存檔中 • 50把軍火庫 • 全向滑鏟與建築防線</p>
+                    </div>
+                </div>
+                <div class="flex flex-wrap items-center gap-2">
+                    <button onclick="downloadGameFile()" class="px-3 py-1.5 rounded-xl text-xs font-black bg-cyan-950/90 hover:bg-cyan-800 text-cyan-200 border border-cyan-500/50 transition-all cursor-pointer">
+                        💾 下載遊戲
+                    </button>
+                    <div class="flex items-center gap-1.5 bg-yellow-950/80 border border-yellow-500/60 px-3 py-1.5 rounded-xl">
+                        <span class="text-sm sm:text-base">🪙</span>
+                        <span class="text-[11px] text-yellow-200 font-bold hidden sm:inline">猛攻代幣:</span>
+                        <span id="menuCoinText" class="font-military text-base sm:text-xl text-yellow-400">500</span>
+                    </div>
+                    <div class="flex items-center gap-1.5 bg-purple-950/80 border border-purple-500/60 px-3 py-1.5 rounded-xl">
+                        <span class="text-sm sm:text-base">🐔</span>
+                        <span class="text-[11px] text-purple-200 font-bold hidden sm:inline">肉雞幣:</span>
+                        <span id="menuBroilerCoinText" class="font-military text-base sm:text-xl text-purple-300">90</span>
+                    </div>
+                    <button id="enterRangeBtn" onclick="startRangeMode()" class="px-3 sm:px-4 py-2 text-xs sm:text-sm font-black text-cyan-200 bg-cyan-950/90 hover:bg-cyan-800 rounded-xl border border-cyan-400/70 hover:scale-105 active:scale-95 transition-all cursor-pointer">
+                        🎯 進入訓練靶場
+                    </button>
+                    <button id="deployBattleBtn" class="px-4 sm:px-6 py-2 text-sm sm:text-base font-black text-white bg-gradient-to-r from-red-600 to-orange-500 hover:from-red-500 hover:to-yellow-500 rounded-xl shadow-lg border border-yellow-300 hover:scale-105 active:scale-95 transition-all cursor-pointer">
+                        🔥 部署至戰場
+                    </button>
+                </div>
+            </div>
+
+            <!-- 菜單分頁切換 -->
+            <div class="flex flex-wrap gap-1.5 px-4 sm:px-6 pt-3 pb-2 bg-black/20 border-b border-white/10">
+                <button onclick="switchMenuTab('armory')" id="tabBtn-armory" class="menu-tab-btn active px-3 py-1.5 rounded-xl text-xs sm:text-sm font-black border border-white/15 transition-all cursor-pointer">
+                    🔫 軍火商店 (50把)
+                </button>
+                <button onclick="switchMenuTab('squad')" id="tabBtn-squad" class="menu-tab-btn px-3 py-1.5 rounded-xl text-xs sm:text-sm font-black bg-gray-800/80 text-emerald-300 border border-emerald-500/30 transition-all cursor-pointer">
+                    🤝 戰術隊友小隊
+                </button>
+                <button onclick="switchMenuTab('gunsmith')" id="tabBtn-gunsmith" class="menu-tab-btn px-3 py-1.5 rounded-xl text-xs sm:text-sm font-black bg-gray-800/80 text-gray-300 border border-white/15 transition-all cursor-pointer">
+                    🔧 改槍工坊
+                </button>
+                <button onclick="switchMenuTab('armor')" id="tabBtn-armor" class="menu-tab-btn px-3 py-1.5 rounded-xl text-xs sm:text-sm font-black bg-gray-800/80 text-gray-300 border border-white/15 transition-all cursor-pointer">
+                    🛡️ 防彈裝甲
+                </button>
+                <button onclick="switchMenuTab('crates')" id="tabBtn-crates" class="menu-tab-btn px-3 py-1.5 rounded-xl text-xs sm:text-sm font-black bg-gray-800/80 text-gray-300 border border-white/15 transition-all cursor-pointer">
+                    🎁 槍皮抽獎箱
+                </button>
+                <button onclick="switchMenuTab('tactical')" id="tabBtn-tactical" class="menu-tab-btn px-3 py-1.5 rounded-xl text-xs sm:text-sm font-black bg-gray-800/80 text-gray-300 border border-white/15 transition-all cursor-pointer">
+                    🪖 職業・地圖・天氣
+                </button>
+                <button onclick="switchMenuTab('achievements')" id="tabBtn-achievements" class="menu-tab-btn relative px-3 py-1.5 rounded-xl text-xs sm:text-sm font-black bg-gray-800/80 text-gray-300 border border-white/15 transition-all cursor-pointer">
+                    🏆 榮譽成就
+                    <span id="achievementTabBadge" class="hidden absolute -top-1.5 -right-1.5 w-5 h-5 rounded-full bg-red-600 text-white text-[10px] font-black flex items-center justify-center border border-yellow-300">!</span>
+                </button>
+                <button onclick="switchMenuTab('save')" id="tabBtn-save" class="menu-tab-btn px-3 py-1.5 rounded-xl text-xs sm:text-sm font-black bg-gray-800/80 text-cyan-300 border border-cyan-500/30 transition-all cursor-pointer">
+                    💾 戰術存檔中心
+                </button>
+            </div>
+
+            <!-- 主菜單內容捲動區 -->
+            <div class="flex-1 overflow-y-auto custom-scroll p-4 sm:p-6 space-y-6">
+                <!-- 分頁 1：50把現代軍火商店 -->
+                <div id="tabContent-armory" class="space-y-4">
+                    <div class="flex flex-wrap items-center justify-between gap-2">
+                        <h3 class="text-base sm:text-lg font-black text-orange-400 flex items-center gap-2">
+                            <span>🔫 現代與科幻軍火庫 (共 50 把)</span>
+                            <span id="armoryOwnedCounter" class="text-xs font-bold text-yellow-300 bg-yellow-950/80 px-2.5 py-0.5 rounded-full border border-yellow-500/40">已解鎖 1 / 50</span>
+                        </h3>
+                        <div class="flex flex-wrap gap-1.5" id="armoryCategoryFilters">
+                            <button onclick="setArmoryFilter('ALL')" data-cat="ALL" class="armory-cat-btn px-3 py-1 rounded-lg text-xs font-black bg-yellow-500 text-black cursor-pointer">全部 (50)</button>
+                            <button onclick="setArmoryFilter('SMG')" data-cat="SMG" class="armory-cat-btn px-3 py-1 rounded-lg text-xs font-bold bg-gray-800 text-gray-300 border border-gray-600 cursor-pointer">衝鋒手槍 (10)</button>
+                            <button onclick="setArmoryFilter('AR')" data-cat="AR" class="armory-cat-btn px-3 py-1 rounded-lg text-xs font-bold bg-gray-800 text-gray-300 border border-gray-600 cursor-pointer">突擊步槍 (12)</button>
+                            <button onclick="setArmoryFilter('SG')" data-cat="SG" class="armory-cat-btn px-3 py-1 rounded-lg text-xs font-bold bg-gray-800 text-gray-300 border border-gray-600 cursor-pointer">戰術散彈 (8)</button>
+                            <button onclick="setArmoryFilter('SR')" data-cat="SR" class="armory-cat-btn px-3 py-1 rounded-lg text-xs font-bold bg-gray-800 text-gray-300 border border-gray-600 cursor-pointer">精準狙擊 (8)</button>
+                            <button onclick="setArmoryFilter('HVY')" data-cat="HVY" class="armory-cat-btn px-3 py-1 rounded-lg text-xs font-bold bg-gray-800 text-gray-300 border border-gray-600 cursor-pointer">重機砲/火箭 (6)</button>
+                            <button onclick="setArmoryFilter('SCI')" data-cat="SCI" class="armory-cat-btn px-3 py-1 rounded-lg text-xs font-bold bg-gray-800 text-gray-300 border border-gray-600 cursor-pointer">未來能量砲 (6)</button>
+                        </div>
+                    </div>
+                    <div id="weaponShopGrid" class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3.5"></div>
+                </div>
+
+                <!-- 分頁 1.5：戰術隊友小隊 (消耗肉雞幣招募與升級) -->
+                <div id="tabContent-squad" class="hidden space-y-4">
+                    <div class="flex flex-wrap items-center justify-between gap-2">
+                        <div>
+                            <h3 class="text-base sm:text-lg font-black text-cyan-400">💾 雲端永久保存與備份中心 (PERMANENT CLOUD SAVE)</h3>
+                            <p class="text-xs text-gray-400">您的貨幣、50把槍械解鎖狀態、改槍配件等級、裝甲、塗裝、隊友與成就皆會自動永久保存至雲端資料庫。</p>
+                        </div>
+                        <span id="lastSavedTimestamp" class="text-xs font-bold text-emerald-300 bg-emerald-950/80 border border-emerald-500/40 px-3 py-1 rounded-full">
+                            雲端狀態：連線初始化中...
+                        </span>
+                    </div>
+                    <div id="squadAlliesGrid" class="grid grid-cols-1 md:grid-cols-3 gap-4"></div>
+                </div>
+
+                <!-- 分頁 2：現代改槍工坊 -->
+                <div id="tabContent-gunsmith" class="hidden space-y-4">
+                    <div class="flex flex-wrap items-center justify-between gap-2">
+                        <div>
+                            <h3 class="text-base sm:text-lg font-black text-cyan-400">🔧 現代改槍工坊 (GUNSMITH)</h3>
+                            <p class="text-xs text-gray-400">選擇已購買的武器，升級四大戰術配件以強化傷害、射速與多彈頭連發，並同步改變第一人稱槍模外觀！</p>
+                        </div>
+                        <div class="flex items-center gap-2">
+                            <span class="text-xs font-bold text-gray-300">改裝武器：</span>
+                            <select id="gunsmithWeaponSelect" onchange="selectGunsmithWeapon(this.value)" class="bg-gray-900 border border-yellow-500/60 text-yellow-300 text-xs sm:text-sm font-black rounded-xl px-3 py-2 outline-none"></select>
+                        </div>
+                    </div>
+                    <div id="gunsmithWorkbench" class="grid grid-cols-1 lg:grid-cols-12 gap-4"></div>
+                </div>
+
+                <!-- 分頁 3：防彈裝甲商店 -->
+                <div id="tabContent-armor" class="hidden space-y-4">
+                    <div class="flex flex-wrap items-center justify-between gap-2">
+                        <div>
+                            <h3 class="text-base sm:text-lg font-black text-blue-400">🛡️ 戰術防彈裝甲庫 (BODY ARMOR)</h3>
+                            <p class="text-xs text-gray-400">購買並穿戴高階防彈護甲，獲得獨立藍色護盾值與最高 55% 減傷（可抵擋武裝肉雞軍團的子彈掃射！）</p>
+                        </div>
+                        <span class="text-xs font-bold text-blue-300 bg-blue-950/80 border border-blue-500/40 px-3 py-1 rounded-full">
+                            當前穿戴：<span id="currentArmorBadge">無防彈背心</span>
+                        </span>
+                    </div>
+                    <div id="armorShopGrid" class="grid grid-cols-1 md:grid-cols-2 gap-4"></div>
+                </div>
+
+                <!-- 分頁 4：槍皮箱抽獎與塗裝庫 -->
+                <div id="tabContent-crates" class="hidden space-y-6">
+                    <div>
+                        <h3 class="text-base sm:text-lg font-black text-purple-400 mb-3">🎁 戰術槍皮補給箱 (消耗肉雞幣 🐔 抽獎)</h3>
+                        <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+                            <div class="tactical-card rounded-2xl p-5 flex flex-col justify-between border-blue-500/40">
+                                <div>
+                                    <div class="flex justify-between items-center mb-2">
+                                        <span class="text-lg font-black text-blue-300">📦 特戰軍需塗裝箱</span>
+                                        <span class="text-xs px-2.5 py-0.5 rounded-full bg-blue-950 text-blue-300 border border-blue-500/40">普通 / 稀有 / 史詩</span>
+                                    </div>
+                                    <p class="text-xs text-gray-300 mb-4">內含多款特戰迷彩與霓虹塗裝，提升武器額外攻擊力。</p>
+                                </div>
+                                <button onclick="openSkinCrate('standard')" class="w-full py-3 rounded-xl font-black text-sm bg-gradient-to-r from-blue-600 to-cyan-500 hover:brightness-110 text-white shadow-lg cursor-pointer">
+                                    🐔 消耗 25 肉雞幣開啟
+                                </button>
+                            </div>
+                            <div class="tactical-card rounded-2xl p-5 flex flex-col justify-between border-yellow-500/60">
+                                <div>
+                                    <div class="flex justify-between items-center mb-2">
+                                        <span class="text-lg font-black text-yellow-300">👑 皇家雞王至尊箱</span>
+                                        <span class="text-xs px-2.5 py-0.5 rounded-full bg-yellow-950 text-yellow-300 border border-yellow-500/40">高機率史詩 / 傳說</span>
+                                    </div>
+                                    <p class="text-xs text-gray-300 mb-4">超高機率開出「黃金龍紋」與「虛空星雲」傳說塗裝，全槍模發光特效與 +25% 傷害！</p>
+                                </div>
+                                <button onclick="openSkinCrate('royal')" class="w-full py-3 rounded-xl font-black text-sm bg-gradient-to-r from-amber-500 via-orange-600 to-red-600 hover:brightness-110 text-white shadow-lg border border-yellow-300 cursor-pointer">
+                                    🐔 消耗 60 肉雞幣開啟至尊箱
+                                </button>
+                            </div>
+                        </div>
+                    </div>
+
+                    <div id="crateAnimationBox" class="hidden rounded-2xl p-6 bg-black/80 border-2 border-yellow-400 text-center">
+                        <div id="crateEmoji" class="text-6xl mb-2 crate-shaking">🎁</div>
+                        <div id="crateStatusText" class="text-lg font-black text-yellow-300">正在破解軍需箱密碼鎖...</div>
+                        <div id="crateResultPanel" class="hidden mt-3"></div>
+                    </div>
+
+                    <div>
+                        <h3 class="text-base sm:text-lg font-black text-yellow-400 mb-3">🎨 已解鎖槍械塗裝庫 (點擊套用至所有槍模)</h3>
+                        <div id="skinInventoryGrid" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3.5"></div>
+                    </div>
+                </div>
+
+                <!-- 分頁 5：職業、複雜地形與動態天氣 -->
+                <div id="tabContent-tactical" class="hidden space-y-6">
+                    <div>
+                        <h3 class="text-base sm:text-lg font-black text-emerald-400 mb-3">🪖 選擇作戰職業 (全職業基礎生命 +100 點)</h3>
+                        <div id="classSelectGrid" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3.5"></div>
+                    </div>
+                    <div>
+                        <h3 class="text-base sm:text-lg font-black text-yellow-400 mb-3">🗺️ 選擇複雜地形作戰地圖 (含可進入建築物)</h3>
+                        <div id="mapSelectGrid" class="grid grid-cols-1 md:grid-cols-3 gap-4"></div>
+                    </div>
+                    <div>
+                        <h3 class="text-base sm:text-lg font-black text-sky-400 mb-3">🌦️ 選擇戰場動態天氣系統</h3>
+                        <div id="weatherSelectGrid" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3.5"></div>
+                    </div>
+                </div>
+
+                <!-- 分頁 6：榮譽成就系統 -->
+                <div id="tabContent-achievements" class="hidden space-y-4">
+                    <div class="flex flex-wrap items-center justify-between gap-2">
+                        <div>
+                            <h3 class="text-base sm:text-lg font-black text-yellow-400">🏆 戰術榮譽成就系統 (ACHIEVEMENTS)</h3>
+                            <p class="text-xs text-gray-400">完成戰鬥里程碑即可領取豐厚的猛攻代幣與稀有肉雞幣！</p>
+                        </div>
+                        <button onclick="claimAllAchievements()" class="px-4 py-2 rounded-xl text-xs sm:text-sm font-black bg-gradient-to-r from-yellow-500 to-orange-500 text-black hover:brightness-110 shadow-lg cursor-pointer">
+                            ✨ 一鍵領取全部可領獎勵
+                        </button>
+                    </div>
+                    <div id="achievementsGrid" class="grid grid-cols-1 md:grid-cols-2 gap-4"></div>
+                </div>
+
+                <!-- 分頁 7：戰術存檔與備份中心 -->
+                <div id="tabContent-save" class="hidden space-y-4">
+                    <div class="flex flex-wrap items-center justify-between gap-2">
+                        <div>
+                            <h3 class="text-base sm:text-lg font-black text-cyan-400">💾 戰術存檔與備份中心 (SAVE / LOAD SYSTEM)</h3>
+                            <p class="text-xs text-gray-400">您的貨幣、50把槍械解鎖狀態、改槍配件等級、裝甲、塗裝與成就皆會自動即時儲存至本機瀏覽器。</p>
+                        </div>
+                        <span id="lastSavedTimestamp" class="text-xs font-bold text-emerald-300 bg-emerald-950/80 border border-emerald-500/40 px-3 py-1 rounded-full">
+                            狀態：已自動同步存檔
+                        </span>
+                    </div>
+
+                    <div id="saveSummaryPanel" class="grid grid-cols-2 sm:grid-cols-4 gap-3"></div>
+
+                    <div class="tactical-card rounded-2xl p-5 space-y-4 border-cyan-500/40">
+                        <div class="flex flex-wrap gap-3">
+                            <button onclick="manualSaveGame()" class="px-4 py-2.5 rounded-xl text-xs sm:text-sm font-black bg-emerald-600 hover:bg-emerald-500 text-white shadow cursor-pointer">
+                                💾 立即手動儲存進度
+                            </button>
+                            <button onclick="exportSaveCode()" class="px-4 py-2.5 rounded-xl text-xs sm:text-sm font-black bg-cyan-600 hover:bg-cyan-500 text-white shadow cursor-pointer">
+                                📋 匯出存檔代碼 (複製備份)
+                            </button>
+                            <button onclick="importSaveCode()" class="px-4 py-2.5 rounded-xl text-xs sm:text-sm font-black bg-amber-600 hover:bg-amber-500 text-white shadow cursor-pointer">
+                                📥 匯入存檔代碼還原
+                            </button>
+                            <button onclick="resetSaveData()" class="px-4 py-2.5 rounded-xl text-xs sm:text-sm font-black bg-red-900/90 hover:bg-red-700 text-red-200 border border-red-500/50 cursor-pointer ml-auto">
+                                ⚠️ 重置全部存檔
+                            </button>
+                        </div>
+                        <div>
+                            <label class="block text-xs font-bold text-gray-300 mb-1.5">存檔代碼區（匯出後可貼上保存，或在此貼入代碼後點擊「匯入存檔代碼還原」）：</label>
+                            <textarea id="saveCodeTextarea" rows="3" placeholder="點擊上方「匯出存檔代碼」產生專屬加密存檔字串，或在此貼上存檔字串..." class="w-full bg-black/70 border border-gray-600 rounded-xl p-3 text-xs font-mono text-cyan-300 focus:border-cyan-400 outline-none"></textarea>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- 陣亡結算炫酷特效覆蓋層 -->
+    <div id="deathOverlay" class="hidden fixed inset-0 z-40 flex items-center justify-center bg-red-950/75 backdrop-blur-md p-4">
+        <div class="max-w-lg w-full rounded-3xl border-2 border-red-500 bg-gradient-to-b from-gray-950 via-red-950/90 to-black p-6 sm:p-8 text-center shadow-2xl">
+            <div class="inline-block px-3 py-1 mb-2 text-xs font-black tracking-widest text-red-300 bg-red-900/80 border border-red-500 rounded-full">
+                CRITICAL SYSTEM FAILURE // 戰術陣亡結算
+            </div>
+            <h2 class="text-4xl sm:text-5xl font-black text-transparent bg-clip-text bg-gradient-to-b from-white via-red-400 to-red-700 mb-2">
+                裝甲擊穿・戰死沙場
+            </h2>
+            <p class="text-xs sm:text-sm text-gray-300 mb-5">武裝肉雞軍團突破了你的防線！本局戰績與收益已全數自動存檔：</p>
+            <div class="grid grid-cols-2 gap-3 mb-6 text-left">
+                <div class="bg-black/60 border border-red-500/30 rounded-xl p-3">
+                    <div class="text-[11px] text-gray-400 font-bold">本局擊殺肉雞</div>
+                    <div id="deathStatKills" class="font-military text-2xl text-yellow-400">0</div>
+                </div>
+                <div class="bg-black/60 border border-red-500/30 rounded-xl p-3">
+                    <div class="text-[11px] text-gray-400 font-bold">最高連擊數</div>
+                    <div id="deathStatMaxCombo" class="font-military text-2xl text-orange-400">0</div>
+                </div>
+                <div class="bg-black/60 border border-red-500/30 rounded-xl p-3">
+                    <div class="text-[11px] text-gray-400 font-bold">本局累計輸出</div>
+                    <div id="deathStatDamage" class="font-military text-2xl text-red-400">0</div>
+                </div>
+                <div class="bg-black/60 border border-red-500/30 rounded-xl p-3">
+                    <div class="text-[11px] text-gray-400 font-bold">獲得代幣 / 肉雞幣</div>
+                    <div id="deathStatEarned" class="font-military text-lg text-emerald-400">+0 / +0</div>
+                </div>
+            </div>
+            <div class="flex flex-col sm:flex-row gap-3">
+                <button onclick="respawnInBattle()" class="flex-1 py-3.5 px-4 rounded-xl font-black text-sm sm:text-base text-white bg-gradient-to-r from-red-600 to-orange-500 hover:brightness-110 border border-yellow-300 shadow-lg cursor-pointer">
+                    ⚡ 滿血滿甲重返戰場
+                </button>
+                <button onclick="openMainMenu()" class="flex-1 py-3.5 px-4 rounded-xl font-black text-sm sm:text-base text-yellow-300 bg-gray-900 hover:bg-gray-800 border border-yellow-500/60 shadow-lg cursor-pointer">
+                    🏠 返回戰術主菜單
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <!-- 戰鬥中 HUD 頂部戰術資訊欄 -->
+    <div id="hudTop" class="hidden fixed top-0 left-0 right-0 z-20 p-2 sm:p-4 pointer-events-none flex flex-wrap justify-between items-start gap-2">
+        <!-- 左上：血量、防彈裝甲、位置狀態與輸出 -->
+        <div class="flex flex-col gap-1.5">
+            <div class="bg-black/75 border border-white/15 backdrop-blur-md px-3 py-2 rounded-2xl shadow-lg min-w-[215px]">
+                <div class="flex items-center justify-between text-xs font-bold mb-1">
+                    <span id="hudClassBadge" class="text-emerald-400">🪖 突擊猛攻兵</span>
+                    <span id="hudHpText" class="text-white font-military">210 / 210</span>
+                </div>
+                <div class="w-full h-2.5 bg-gray-800 rounded-full overflow-hidden mb-1.5">
+                    <div id="hudHpBar" class="h-full bg-gradient-to-r from-red-600 via-orange-500 to-emerald-400 transition-all duration-150" style="width: 100%;"></div>
+                </div>
+                <div class="flex items-center justify-between text-[11px] font-bold mb-0.5">
+                    <span id="hudArmorName" class="text-blue-300">🛡️ 防彈裝甲</span>
+                    <span id="hudArmorText" class="text-blue-200 font-military">0 / 0</span>
+                </div>
+                <div class="w-full h-2 bg-gray-900 rounded-full overflow-hidden">
+                    <div id="hudArmorBar" class="h-full bg-gradient-to-r from-blue-600 to-cyan-400 transition-all duration-150" style="width: 0%;"></div>
+                </div>
+            </div>
+
+            <div class="bg-black/70 border border-red-500/40 backdrop-blur-md px-3 py-1.5 rounded-xl shadow-lg flex items-center gap-3">
+                <div>
+                    <div class="text-[10px] text-gray-400 font-bold">總傷害輸出</div>
+                    <div id="totalDamageText" class="font-military text-lg sm:text-xl text-yellow-400 tracking-wider leading-none">0</div>
+                </div>
+                <div class="border-l border-white/15 pl-3">
+                    <div class="text-[10px] text-gray-400 font-bold">目前位置</div>
+                    <div id="hudLocationBadge" class="text-xs font-black text-amber-300">🏞️ 室外戰場</div>
+                </div>
+            </div>
+        </div>
+
+        <!-- 中上：連擊數 -->
+        <div id="comboBox" class="bg-black/75 border border-orange-500/50 backdrop-blur-md px-4 py-2 rounded-2xl shadow-lg text-center transform transition-transform duration-100">
+            <div class="text-[10px] sm:text-xs text-orange-300 font-bold tracking-widest">ASSAULT COMBO</div>
+            <div id="comboText" class="font-military text-2xl sm:text-4xl text-orange-500 leading-none">0 HITS</div>
+        </div>
+
+        <!-- 右上：雙貨幣、進入建築按鈕、主菜單按鈕 -->
+        <div class="flex flex-col items-end gap-1.5 pointer-events-auto">
+            <div class="flex items-center gap-1.5">
+                <div class="bg-black/75 border border-yellow-500/50 backdrop-blur-md px-2.5 py-1.5 rounded-xl flex items-center gap-1.5">
+                    <span class="text-sm">🪙</span>
+                    <span id="hudCoinText" class="font-military text-sm sm:text-lg text-yellow-400">500</span>
+                </div>
+                <div class="bg-black/75 border border-purple-500/50 backdrop-blur-md px-2.5 py-1.5 rounded-xl flex items-center gap-1.5">
+                    <span class="text-sm">🐔</span>
+                    <span id="hudBroilerCoinText" class="font-military text-sm sm:text-lg text-purple-300">90</span>
+                </div>
+                <button id="openMenuBtn" class="bg-gradient-to-r from-gray-800 to-gray-900 hover:from-orange-600 hover:to-red-600 border border-yellow-400/70 text-white px-3 py-1.5 rounded-xl text-xs sm:text-sm font-black shadow-lg transition-all cursor-pointer">
+                    🏠 主菜單
+                </button>
+            </div>
+            <div class="flex items-center gap-1.5">
+                <button id="toggleBuildingBtn" onclick="toggleBuildingInterior()" class="bg-amber-900/90 hover:bg-amber-700 border border-amber-400/80 text-amber-100 px-3 py-1.5 rounded-xl text-xs font-black shadow-lg transition-all cursor-pointer">
+                    🚪 進入建築物 (E)
+                </button>
+                <span id="hudMapBadge" class="text-[11px] font-bold text-gray-300 bg-black/65 px-2.5 py-1 rounded-lg border border-white/10">
+                    🏭 廢棄煉鋼廠
+                </span>
+            </div>
+        </div>
+    </div>
+
+    <!-- 戰鬥中 HUD 底部操作區：全向移動 + 滑鏟 + 已裝備武器切換 -->
+    <div id="hudBottom" class="hidden fixed bottom-0 left-0 right-0 z-20 p-2 sm:p-4 pointer-events-none flex flex-col gap-2">
+        <div class="flex items-end justify-between w-full px-1">
+            <!-- 左下：全向移動 (W/A/S/D) + 滑鏟控制區 -->
+            <div class="pointer-events-auto flex items-end gap-2">
+                <div class="grid grid-cols-3 gap-1.5 bg-black/50 p-2 rounded-2xl border border-white/15 backdrop-blur-sm">
+                    <div></div>
+                    <button onmousedown="moveInput.forward = true" onmouseup="moveInput.forward = false" onmouseleave="moveInput.forward = false" ontouchstart="moveInput.forward = true; event.preventDefault();" ontouchend="moveInput.forward = false" class="w-11 h-11 rounded-xl bg-gray-800/90 active:bg-yellow-500 active:text-black border border-white/25 text-white font-black text-base flex items-center justify-center shadow cursor-pointer">W</button>
+                    <div></div>
+                    <button onmousedown="moveInput.left = true" onmouseup="moveInput.left = false" onmouseleave="moveInput.left = false" ontouchstart="moveInput.left = true; event.preventDefault();" ontouchend="moveInput.left = false" class="w-11 h-11 rounded-xl bg-gray-800/90 active:bg-yellow-500 active:text-black border border-white/25 text-white font-black text-base flex items-center justify-center shadow cursor-pointer">A</button>
+                    <button onmousedown="moveInput.backward = true" onmouseup="moveInput.backward = false" onmouseleave="moveInput.backward = false" ontouchstart="moveInput.backward = true; event.preventDefault();" ontouchend="moveInput.backward = false" class="w-11 h-11 rounded-xl bg-gray-800/90 active:bg-yellow-500 active:text-black border border-white/25 text-white font-black text-base flex items-center justify-center shadow cursor-pointer">S</button>
+                    <button onmousedown="moveInput.right = true" onmouseup="moveInput.right = false" onmouseleave="moveInput.right = false" ontouchstart="moveInput.right = true; event.preventDefault();" ontouchend="moveInput.right = false" class="w-11 h-11 rounded-xl bg-gray-800/90 active:bg-yellow-500 active:text-black border border-white/25 text-white font-black text-base flex items-center justify-center shadow cursor-pointer">D</button>
+                </div>
+                <div class="flex flex-col gap-1.5">
+                    <button id="sniperScopeBtn" onclick="toggleSniperScope()" class="hidden px-3.5 py-2.5 rounded-2xl bg-gradient-to-r from-purple-600 to-indigo-600 active:scale-95 border border-purple-300 text-white font-black text-xs shadow-lg cursor-pointer">
+                        <span>🔭 開鏡狙擊</span>
+                    </button>
+                    <button onclick="triggerSlide()" class="px-4 py-3 rounded-2xl bg-gradient-to-r from-cyan-600 to-blue-600 active:scale-95 border border-cyan-300 text-white font-black text-xs sm:text-sm shadow-lg cursor-pointer">
+                        ⚡ 滑鏟 (Shift)
+                    </button>
+                </div>
+            </div>
+
+            <!-- 右下：彈藥計數器、換彈按鈕與狀態提示 -->
+            <div class="pointer-events-auto flex flex-col items-end gap-1.5">
+                <div class="bg-black/80 border border-yellow-500/50 backdrop-blur-md px-3.5 py-2 rounded-2xl shadow-lg flex items-center gap-3">
+                    <div>
+                        <div class="text-[10px] text-gray-400 font-bold">彈匣彈藥 // AMMO</div>
+                        <div id="hudAmmoText" class="font-military text-xl sm:text-2xl text-yellow-400 leading-none">30 / 30</div>
+                    </div>
+                    <button id="reloadBtn" onclick="triggerReload()" class="px-3 py-2 rounded-xl bg-amber-600 hover:bg-amber-500 active:scale-95 text-white font-black text-xs shadow cursor-pointer">
+                        🔄 換彈 (R)
+                    </button>
+                </div>
+                <div class="hidden md:flex flex-col items-end text-right bg-black/55 px-3 py-1.5 rounded-xl border border-white/10">
+                    <span class="text-[11px] font-bold text-yellow-300">WASD 移動 • R 換彈 • Shift 滑鏟 • 右鍵/F 狙擊開鏡 • E 進出建築</span>
+                    <span class="text-[10px] text-gray-300">左鍵連發掃射 • 戰術隊友自動火力支援！</span>
+                </div>
+            </div>
+        </div>
+
+        <!-- 已購買武器快捷欄 -->
+        <div id="equippedWeaponBar" class="pointer-events-auto flex flex-wrap justify-center gap-1.5 sm:gap-2 max-w-5xl mx-auto"></div>
+    </div>
+
+    <script>
+        // ==========================================
+        // 畫布初始化與全域控制狀態
+        // ==========================================
+        const canvas = document.getElementById('gameCanvas');
+        const ctx = canvas.getContext('2d');
+        let width = window.innerWidth;
+        let height = window.innerHeight;
+
+        function resizeCanvas() {
+            width = window.innerWidth;
+            height = window.innerHeight;
+            canvas.width = width;
+            canvas.height = height;
+        }
+        window.addEventListener('resize', resizeCanvas);
+        resizeCanvas();
+
+        window.moveInput = { left: false, right: false, forward: false, backward: false };
+        let currentArmoryFilter = 'ALL';
+
+        window.setArmoryFilter = function(cat) {
+            currentArmoryFilter = cat;
+            document.querySelectorAll('.armory-cat-btn').forEach(btn => {
+                if (btn.getAttribute('data-cat') === cat) {
+                    btn.className = 'armory-cat-btn px-3 py-1 rounded-lg text-xs font-black bg-yellow-500 text-black cursor-pointer';
+                } else {
+                    btn.className = 'armory-cat-btn px-3 py-1 rounded-lg text-xs font-bold bg-gray-800 text-gray-300 border border-gray-600 cursor-pointer';
+                }
+            });
+            renderMenuUI();
+            renderShopWeaponPreviews();
+        };
+
+        function showToastMessage(msg) {
+            const banner = document.getElementById('achievementBanner');
+            const titleEl = document.getElementById('achievementBannerTitle');
+            const rewardEl = document.getElementById('achievementBannerReward');
+            if (!banner || !titleEl || !rewardEl) return;
+            titleEl.innerText = msg;
+            rewardEl.innerText = '系統通知 // TACTICAL SYSTEM';
+            banner.classList.remove('hidden', 'achievement-toast-anim');
+            void banner.offsetWidth;
+            banner.classList.add('achievement-toast-anim');
+        }
+
+        // ==========================================
+        // Web Audio 戰術音效引擎
+        // ==========================================
+        let audioCtx = null;
+        let isMuted = false;
+
+        function initAudio() {
+            if (!audioCtx) {
+                const AudioContext = window.AudioContext || window.webkitAudioContext;
+                if (AudioContext) audioCtx = new AudioContext();
+            }
+            if (audioCtx && audioCtx.state === 'suspended') {
+                audioCtx.resume();
+            }
+        }
+
+        function playShootSound(type) {
+            if (isMuted || !audioCtx) return;
+            try {
+                const now = audioCtx.currentTime;
+                const osc = audioCtx.createOscillator();
+                const gain = audioCtx.createGain();
+                if (type === 'plasma') {
+                    osc.type = 'sawtooth';
+                    osc.frequency.setValueAtTime(920, now);
+                    osc.frequency.exponentialRampToValueAtTime(140, now + 0.14);
+                    gain.gain.setValueAtTime(0.16, now);
+                    gain.gain.exponentialRampToValueAtTime(0.001, now + 0.14);
+                } else if (type === 'sniper' || type === 'rocket') {
+                    osc.type = 'triangle';
+                    osc.frequency.setValueAtTime(210, now);
+                    osc.frequency.exponentialRampToValueAtTime(38, now + 0.28);
+                    gain.gain.setValueAtTime(0.28, now);
+                    gain.gain.exponentialRampToValueAtTime(0.001, now + 0.28);
+                } else {
+                    osc.type = 'square';
+                    osc.frequency.setValueAtTime(type === 'smg' ? 320 : 240, now);
+                    osc.frequency.exponentialRampToValueAtTime(55, now + 0.09);
+                    gain.gain.setValueAtTime(0.14, now);
+                    gain.gain.exponentialRampToValueAtTime(0.001, now + 0.09);
+                }
+                osc.connect(gain);
+                gain.connect(audioCtx.destination);
+                osc.start(now);
+                osc.stop(now + 0.3);
+            } catch (e) {}
+        }
+
+        function playHitSound(isCrit, isShield) {
+            if (isMuted || !audioCtx) return;
+            try {
+                const now = audioCtx.currentTime;
+                const osc = audioCtx.createOscillator();
+                const gain = audioCtx.createGain();
+                osc.type = isShield ? 'sine' : 'triangle';
+                osc.frequency.setValueAtTime(isCrit ? 1200 : (isShield ? 420 : 750), now);
+                osc.frequency.exponentialRampToValueAtTime(isCrit ? 1800 : 280, now + 0.06);
+                gain.gain.setValueAtTime(0.12, now);
+                gain.gain.exponentialRampToValueAtTime(0.001, now + 0.06);
+                osc.connect(gain);
+                gain.connect(audioCtx.destination);
+                osc.start(now);
+                osc.stop(now + 0.07);
+            } catch (e) {}
+        }
+
+        function playChickenScream() {
+            if (isMuted || !audioCtx) return;
+            try {
+                const now = audioCtx.currentTime;
+                const osc = audioCtx.createOscillator();
+                const gain = audioCtx.createGain();
+                osc.type = 'sawtooth';
+                osc.frequency.setValueAtTime(540, now);
+                osc.frequency.linearRampToValueAtTime(780, now + 0.07);
+                osc.frequency.exponentialRampToValueAtTime(190, now + 0.24);
+                gain.gain.setValueAtTime(0.16, now);
+                gain.gain.exponentialRampToValueAtTime(0.001, now + 0.24);
+                osc.connect(gain);
+                gain.connect(audioCtx.destination);
+                osc.start(now);
+                osc.stop(now + 0.25);
+            } catch (e) {}
+        }
+
+        function playSlideSound() {
+            if (isMuted || !audioCtx) return;
+            try {
+                const now = audioCtx.currentTime;
+                const osc = audioCtx.createOscillator();
+                const gain = audioCtx.createGain();
+                osc.type = 'sine';
+                osc.frequency.setValueAtTime(180, now);
+                osc.frequency.exponentialRampToValueAtTime(60, now + 0.22);
+                gain.gain.setValueAtTime(0.15, now);
+                gain.gain.exponentialRampToValueAtTime(0.001, now + 0.22);
+                osc.connect(gain);
+                gain.connect(audioCtx.destination);
+                osc.start(now);
+                osc.stop(now + 0.23);
+            } catch (e) {}
+        }
+
+        function playReloadSound(isDone) {
+            if (isMuted || !audioCtx) return;
+            try {
+                const now = audioCtx.currentTime;
+                const osc = audioCtx.createOscillator();
+                const gain = audioCtx.createGain();
+                osc.type = 'square';
+                osc.frequency.setValueAtTime(isDone ? 880 : 440, now);
+                osc.frequency.exponentialRampToValueAtTime(isDone ? 1150 : 320, now + 0.08);
+                gain.gain.setValueAtTime(0.1, now);
+                gain.gain.exponentialRampToValueAtTime(0.001, now + 0.08);
+                osc.connect(gain);
+                gain.connect(audioCtx.destination);
+                osc.start(now);
+                osc.stop(now + 0.09);
+            } catch (e) {}
+        }
+
+        function playAchievementSound() {
+            if (isMuted || !audioCtx) return;
+            try {
+                const now = audioCtx.currentTime;
+                [523.25, 659.25, 783.99, 1046.5].forEach((freq, i) => {
+                    const osc = audioCtx.createOscillator();
+                    const gain = audioCtx.createGain();
+                    osc.type = 'triangle';
+                    osc.frequency.setValueAtTime(freq, now + i * 0.06);
+                    gain.gain.setValueAtTime(0.12, now + i * 0.06);
+                    gain.gain.exponentialRampToValueAtTime(0.001, now + i * 0.06 + 0.22);
+                    osc.connect(gain);
+                    gain.connect(audioCtx.destination);
+                    osc.start(now + i * 0.06);
+                    osc.stop(now + i * 0.06 + 0.23);
+                });
+            } catch (e) {}
+        }
+
+        // ==========================================
+        // 50 把現代與未來科幻槍械軍火庫
+        // ==========================================
+        const WEAPONS = {};
+        const WEAPON_SPECS = [
+            // SMG 衝鋒手槍 (10)
+            ['glock18', 'Glock-18 全自動手槍', 'SMG', 'smg', 120, 18, 85, 1, 0.025, '#374151', '#fbbf24', '輕量化全自動特戰手槍，射速極快。'],
+            ['mp5sd', 'MP5-SD 消音衝鋒槍', 'SMG', 'smg', 280, 24, 80, 1, 0.02, '#1f2937', '#38bdf8', '一體式消音管與極高穩定度。'],
+            ['ump45', 'UMP-45 重口徑衝鋒槍', 'SMG', 'smg', 420, 32, 105, 1, 0.022, '#334155', '#f97316', '.45 ACP 重型彈藥，近戰制止力強。'],
+            ['p90', 'FN P90 個人防衛武器', 'SMG', 'smg', 650, 22, 62, 1, 0.024, '#4b5563', '#facc15', '超高射速彈幕傾瀉，壓制肉雞群。'],
+            ['vector', 'KRISS Vector 維克多', 'SMG', 'smg', 920, 25, 52, 1, 0.021, '#1e293b', '#22d3ee', '延遲後座力系統，每秒狂傾近 20 發！'],
+            ['mp7', 'HK MP7A1 穿甲微衝', 'SMG', 'smg', 1250, 30, 68, 1, 0.019, '#0f172a', '#a855f7', '發射 4.6mm 穿甲微彈，輕鬆撕裂護甲。'],
+            ['pp19', 'PP-19 野牛螺旋衝鋒槍', 'SMG', 'smg', 1600, 34, 75, 1, 0.025, '#27272a', '#ef4444', '大容彈量螺旋彈筒，持久火力輸出。'],
+            ['thompson', 'M1A1 湯姆遜芝加哥打字機', 'SMG', 'smg', 2100, 42, 82, 1, 0.028, '#78350f', '#f59e0b', '經典重型衝鋒槍，彈鼓狂掃。'],
+            ['mac10_gold', 'MAC-10 黃金雙持微衝', 'SMG', 'smg', 2800, 26, 48, 2, 0.036, '#b45309', '#fde047', '雙槍齊射，瞬間製造恐怖彈雨。'],
+            ['cyber_smg', 'VX-9 賽博脈衝微衝', 'SMG', 'plasma', 3800, 45, 55, 1, 0.016, '#1e1b4b', '#22d3ee', '高能電漿微衝，具備極高精準度。'],
+
+            // AR 突擊步槍 (12)
+            ['m4a1', 'M4A1 戰術突擊步槍', 'AR', 'rifle', 0, 34, 105, 1, 0.018, '#374151', '#facc15', '標準制式特戰步槍，均衡可靠。'],
+            ['ak47', 'AK-47 狂暴突擊步槍', 'AR', 'rifle', 350, 46, 125, 1, 0.024, '#7c2d12', '#fb923c', '7.62mm 大威力步槍，單發傷害兇猛。'],
+            ['scar_h', 'FN SCAR-H 重型戰鬥步槍', 'AR', 'rifle', 750, 58, 130, 1, 0.017, '#a16207', '#fde047', '重口徑特戰步槍，精準且破壞力驚人。'],
+            ['hk416', 'HK416 德製特戰步槍', 'AR', 'rifle', 1150, 48, 95, 1, 0.015, '#1f2937', '#38bdf8', '短行程活塞系統，射速與精準兼備。'],
+            ['aug_a3', 'Steyr AUG A3 無托步槍', 'AR', 'rifle', 1550, 52, 98, 1, 0.014, '#14532d', '#4ade80', '自帶光學瞄具的高穩定無托步槍。'],
+            ['famas', 'FAMAS G2 三連發突擊步槍', 'AR', 'rifle', 1950, 32, 145, 3, 0.022, '#334155', '#f43f5e', '每次扣板機高速點射三發穿甲彈。'],
+            ['g36c', 'HK G36C 緊湊突擊步槍', 'AR', 'rifle', 2400, 56, 92, 1, 0.016, '#1e293b', '#60a5fa', '全聚合物輕量槍身，機動掃射首選。'],
+            ['galil', 'IWI Galil ACE 精準步槍', 'AR', 'rifle', 2950, 64, 100, 1, 0.017, '#3f3f46', '#fbbf24', '強化機匣結構，持續連發穩定度極高。'],
+            ['an94', 'AN-94 雙發超音速步槍', 'AR', 'rifle', 3600, 52, 110, 2, 0.014, '#0f172a', '#c084fc', '雙發齊射幾乎無後座力，精準雙倍重擊。'],
+            ['ak12_gold', 'AK-12 皇家黃金改裝型', 'AR', 'rifle', 4500, 78, 95, 1, 0.015, '#b45309', '#facc15', '鍍金現代化突擊步槍，火力全面強化。'],
+            ['m4_dragon', 'M4A4 龍息烈焰特戰型', 'AR', 'rifle', 5600, 88, 88, 1, 0.014, '#7f1d1d', '#f97316', '搭載高溫燃燒彈頭，每一次射擊都如烈焰爆發。'],
+            ['valkyrie_ar', 'VALKYRIE 女武神電磁步槍', 'AR', 'plasma', 7200, 105, 82, 1, 0.012, '#312e81', '#22d3ee', '電磁加速彈丸，兼具步槍射速與穿甲威力。'],
+
+            // SG 戰術散彈 (8)
+            ['remington870', 'Remington 870 泵動散彈', 'SG', 'shotgun', 480, 28, 420, 6, 0.055, '#451a03', '#fb923c', '經典近戰轟炸散彈，貼臉一槍清場。'],
+            ['benelli_m4', 'Benelli M4 半自動散彈', 'SG', 'shotgun', 980, 32, 310, 7, 0.05, '#1f2937', '#facc15', '特種部隊制式半自動散彈，連射迅速。'],
+            ['spas12', 'SPAS-12 雙模式戰術散彈', 'SG', 'shotgun', 1500, 38, 290, 8, 0.048, '#27272a', '#ef4444', '霸氣外型與恐怖的八發鋼珠齊射。'],
+            ['aa12', 'AA-12 全自動彈鼓散彈', 'SG', 'shotgun', 2300, 34, 185, 7, 0.052, '#334155', '#38bdf8', '全自動連發散彈機槍，化身移動風暴！'],
+            ['saiga12', 'Saiga-12K 改裝重型散彈', 'SG', 'shotgun', 3200, 44, 210, 8, 0.046, '#18181b', '#f97316', 'AK 機匣改造的重型散彈，火力兇殘。'],
+            ['ksg12', 'Kel-Tec KSG 雙管戰術散彈', 'SG', 'shotgun', 4300, 48, 240, 10, 0.044, '#0f172a', '#a855f7', '一次噴出十發高密度鎢鋼彈丸。'],
+            ['striker12', 'Striker-12 轉輪街頭清掃者', 'SG', 'shotgun', 5800, 56, 175, 9, 0.048, '#7f1d1d', '#fde047', '高速轉輪連噴，任何裝甲雞都無法靠近。'],
+            ['plasma_sg', 'SG-99 電漿脈衝散射砲', 'SG', 'plasma', 8000, 72, 190, 10, 0.042, '#1e1b4b', '#22d3ee', '釋放高能電漿散射波，大範圍蒸發敵軍。'],
+
+            // SR 精準狙擊 (8)
+            ['svd', 'SVD 德拉古諾夫精準步槍', 'SR', 'sniper', 850, 145, 380, 1, 0.005, '#78350f', '#facc15', '半自動精準射手步槍，可右鍵/F開鏡。'],
+            ['m24', 'M24 SWS 軍用狙擊步槍', 'SR', 'sniper', 1450, 240, 520, 1, 0.003, '#14532d', '#4ade80', '經典栓動狙擊槍，爆頭一擊必殺。'],
+            ['awm', 'AWM .338 極地狙擊之王', 'SR', 'sniper', 2450, 360, 580, 1, 0.002, '#065f46', '#34d399', '傳奇重型狙擊步槍，輕鬆貫穿防爆盾牌。'],
+            ['m110', 'M110 SASS 半自動狙擊系統', 'SR', 'sniper', 3400, 260, 310, 1, 0.004, '#a16207', '#fde047', '連發速度極快的現代化戰術狙擊步槍。'],
+            ['cheytac_m200', 'CheyTac M200 干預者狙擊槍', 'SR', 'sniper', 4600, 480, 620, 1, 0.001, '#1e293b', '#38bdf8', '超遠距離精密打擊，具備極致貫穿力。'],
+            ['barrett_m82', '巴雷特 M82A1 反器材狙擊砲', 'SR', 'sniper', 6200, 680, 560, 1, 0.002, '#18181b', '#ef4444', '.50 口徑重型反器材步槍，轟碎一切裝甲！'],
+            ['ntw20', 'NTW-20 20mm 反坦克機砲狙', 'SR', 'sniper', 8400, 950, 680, 1, 0.002, '#312e81', '#f97316', '發射 20mm 高爆機砲彈的怪物級狙擊砲。'],
+            ['gauss_sr', 'GAUSS-X 高斯電磁狙擊砲', 'SR', 'sniper', 11000, 1350, 520, 1, 0.001, '#0f172a', '#22d3ee', '以超音速電磁軌道發射鎢合金穿甲彈！'],
+
+            // HVY 重機砲/火箭 (6)
+            ['m249', 'M249 SAW 班用輕機槍', 'HVY', 'gatling', 2600, 42, 72, 1, 0.028, '#3f6212', '#facc15', '彈鏈供彈持續火力壓制，絕不手軟。'],
+            ['pkm', 'PKM 7.62 通用重機槍', 'HVY', 'gatling', 3900, 58, 82, 1, 0.026, '#713f12', '#fb923c', '重型全威力步槍彈機槍，掃蕩前線。'],
+            ['rpg7', 'RPG-7V2 單兵火箭推進榴彈', 'HVY', 'rocket', 5200, 520, 650, 1, 0.015, '#7c2d12', '#ef4444', '大口徑高爆火箭彈，直接轟飛重裝肉雞。'],
+            ['m134', 'M134 加特林六管火神機砲', 'HVY', 'gatling', 7500, 52, 38, 1, 0.03, '#1f2937', '#facc15', '六管高速旋轉火神砲，每分鐘狂傾千發子彈！'],
+            ['m202', 'M202 FLASH 四聯裝火箭筒', 'HVY', 'rocket', 9800, 360, 720, 4, 0.032, '#14532d', '#f97316', '一次齊射四發高爆火箭彈，毀滅性轟炸！'],
+            ['vulcan_20mm', 'M61 火神 20mm 防空機砲', 'HVY', 'gatling', 13500, 88, 35, 1, 0.025, '#0f172a', '#38bdf8', '戰鬥機級別六管轉輪機砲，火力無人能擋。'],
+
+            // SCI 未來能量砲 (6)
+            ['laser_rifle', 'LX-40 高能脈衝雷射步槍', 'SCI', 'plasma', 6800, 95, 75, 1, 0.008, '#1e3a8a', '#38bdf8', '零彈道下墜的高能雷射光束，瞬間灼穿目標。'],
+            ['plasma_cannon', 'XM-99 電漿軌道加速砲', 'SCI', 'plasma', 9500, 420, 340, 1, 0.006, '#312e81', '#22d3ee', '雙軌電磁加速電漿球，具備強大貫穿力。'],
+            ['tesla_arc', 'TESLA-7 特斯拉電弧鏈接砲', 'SCI', 'plasma', 12500, 145, 95, 3, 0.022, '#1e1b4b', '#a855f7', '同時釋放三道高壓閃電鏈電擊肉雞軍團！'],
+            ['antimatter', 'AM-01 反物質湮滅加農砲', 'SCI', 'plasma', 16500, 880, 420, 1, 0.005, '#4c1d95', '#f43f5e', '發射不穩定反物質能量團，造成毀滅打擊。'],
+            ['hyperion_gatling', 'HYPERION 太陽神光束加特林', 'SCI', 'gatling', 21000, 130, 34, 1, 0.018, '#78350f', '#fde047', '多管高能光子機砲，將黑夜照如白晝。'],
+            ['bfg9000', 'BFG-9000 終極殲星電漿砲', 'SCI', 'plasma', 30000, 1800, 550, 3, 0.015, '#064e3b', '#10b981', '傳說中的終極毀滅武器，一砲清光整條戰線！']
+        ];
+
+        WEAPON_SPECS.forEach(([key, name, category, type, price, damage, fireRate, pellets, spread, color, tracerColor, desc]) => {
+            WEAPONS[key] = { key, name, category, type, price, damage, fireRate, pellets, spread, color, tracerColor, desc };
+        });
+
+        // ==========================================
+        // 防彈裝甲、武器塗裝、16大職業、地圖、天氣與隊友定義
+        // ==========================================
+        const ARMORS = {
+            none: { key: 'none', name: '無防彈背心', price: 0, maxShield: 0, dmgReduce: 0, color: '#9ca3af', desc: '輕裝上陣，無額外防彈護盾保護。' },
+            kevlar: { key: 'kevlar', name: 'Lv.1 輕型凱夫勒背心', price: 300, maxShield: 80, dmgReduce: 0.15, color: '#60a5fa', desc: '提供 80 點防彈護盾與 15% 減傷。' },
+            tactical: { key: 'tactical', name: 'Lv.2 特戰陶瓷插板甲', price: 850, maxShield: 160, dmgReduce: 0.28, color: '#38bdf8', desc: '提供 160 點防彈護盾與 28% 減傷。' },
+            juggernaut: { key: 'juggernaut', name: 'Lv.3 重裝防爆突擊甲', price: 1800, maxShield: 280, dmgReduce: 0.42, color: '#818cf8', desc: '提供 280 點防彈護盾與 42% 減傷。' },
+            titan: { key: 'titan', name: 'Lv.4 泰坦動力外骨骼裝甲', price: 3600, maxShield: 450, dmgReduce: 0.55, color: '#facc15', desc: '頂級動力裝甲，提供 450 點護盾與 55% 減傷！' }
+        };
+
+        const SKINS = {
+            default: { key: 'default', name: '原廠戰術塗裝', rarity: '標準', rarityColor: '#9ca3af', dmgBonus: 0, primary: null, accent: null, desc: '槍械出廠標準金屬塗裝。' },
+            camo: { key: 'camo', name: '叢林特戰迷彩', rarity: '普通', rarityColor: '#4ade80', dmgBonus: 0.06, primary: '#14532d', accent: '#86efac', desc: '全武器傷害 +6%，適合叢林作戰。' },
+            arctic: { key: 'arctic', name: '極地雪狼塗裝', rarity: '稀有', rarityColor: '#38bdf8', dmgBonus: 0.10, primary: '#e2e8f0', accent: '#0284c7', desc: '全武器傷害 +10%，冷冽雪白塗裝。' },
+            cyber: { key: 'cyber', name: '賽博霓虹脈衝', rarity: '史詩', rarityColor: '#c084fc', dmgBonus: 0.16, primary: '#1e1b4b', accent: '#e879f9', desc: '全武器傷害 +16%，散發霓虹電光。' },
+            lava: { key: 'lava', name: '熔岩裂痕・炎魔', rarity: '史詩', rarityColor: '#fb923c', dmgBonus: 0.18, primary: '#450a0a', accent: '#f97316', desc: '全武器傷害 +18%，炙熱熔岩能量流動。' },
+            goldDragon: { key: 'goldDragon', name: '👑 黃金龍紋・至尊', rarity: '傳說', rarityColor: '#facc15', dmgBonus: 0.25, primary: '#b45309', accent: '#fef08a', desc: '全武器傷害 +25%，尊榮純金打造！' },
+            voidNebula: { key: 'voidNebula', name: '🌌 虛空星雲・神話', rarity: '神話', rarityColor: '#22d3ee', dmgBonus: 0.32, primary: '#090d16', accent: '#22d3ee', desc: '全武器傷害 +32%，蘊含宇宙星雲之力！' }
+        };
+
+        const CLASSES = {
+            assault: { key: 'assault', badge: '🪖 突擊猛攻兵', maxHp: 230, dmgMult: 1.24, fireRateMult: 0.88, critBonus: 0.06, headMult: 2.1, dmgReduce: 0.12, coinMult: 1.15, broilerDropBonus: 0.02, broilerCoinCost: 0, desc: '全武器傷害+24%、射速+12%，前線全面壓制。' },
+            sharpshooter: { key: 'sharpshooter', badge: '🎯 爆頭神槍手', maxHp: 205, dmgMult: 1.16, fireRateMult: 0.94, critBonus: 0.28, headMult: 2.9, dmgReduce: 0.08, coinMult: 1.20, broilerDropBonus: 0.03, broilerCoinCost: 0, desc: '暴擊率+28%、爆頭傷害高達 2.9 倍！' },
+            heavy: { key: 'heavy', badge: '🛡️ 重裝防禦兵', maxHp: 310, dmgMult: 1.12, fireRateMult: 0.96, critBonus: 0.04, headMult: 1.9, dmgReduce: 0.42, coinMult: 1.10, broilerDropBonus: 0.02, broilerCoinCost: 0, desc: '超高 310 生命上限與 42% 減傷，鋼鐵壁壘。' },
+            bounty: { key: 'bounty', badge: '💰 賞金獵雞人', maxHp: 220, dmgMult: 1.15, fireRateMult: 0.92, critBonus: 0.12, headMult: 2.2, dmgReduce: 0.12, coinMult: 1.85, broilerDropBonus: 0.16, broilerCoinCost: 0, desc: '擊殺獲得 1.85 倍代幣與超高肉雞幣掉落率！' },
+            demolisher: { key: 'demolisher', badge: '💣 爆破榴彈兵', maxHp: 245, dmgMult: 1.28, fireRateMult: 0.95, critBonus: 0.10, headMult: 2.0, dmgReduce: 0.22, coinMult: 1.20, broilerDropBonus: 0.03, broilerCoinCost: 0, desc: '重火力專精，全武器基礎傷害提升 28%。' },
+            rusher: { key: 'rusher', badge: '💨 疾風衝鋒手', maxHp: 215, dmgMult: 1.18, fireRateMult: 0.80, critBonus: 0.15, headMult: 2.2, dmgReduce: 0.15, coinMult: 1.25, broilerDropBonus: 0.04, broilerCoinCost: 0, desc: '極致射速 +20%，彈幕狂風暴雨傾瀉。' },
+            medic: { key: 'medic', badge: '🩺 戰地醫護兵', maxHp: 250, dmgMult: 1.14, fireRateMult: 0.92, critBonus: 0.08, headMult: 2.0, dmgReduce: 0.20, coinMult: 1.20, broilerDropBonus: 0.04, broilerCoinCost: 0, desc: '每次擊殺自動回復 8 點生命與 5 點護盾！' },
+            engineer: { key: 'engineer', badge: '🔋 脈衝工程師', maxHp: 240, dmgMult: 1.18, fireRateMult: 0.90, critBonus: 0.12, headMult: 2.1, dmgReduce: 0.22, coinMult: 1.25, broilerDropBonus: 0.04, broilerCoinCost: 0, desc: '每次擊殺自動修復 12 點防彈護盾！' },
+            recon: { key: 'recon', badge: '🦅 幽靈偵察兵', maxHp: 210, dmgMult: 1.22, fireRateMult: 0.88, critBonus: 0.24, headMult: 2.6, dmgReduce: 0.14, coinMult: 1.35, broilerDropBonus: 0.06, broilerCoinCost: 0, desc: '高暴擊與 2.6 倍爆頭，兼顧高賞金收益。' },
+            cyber_assassin: { key: 'cyber_assassin', badge: '⚡ 賽博暗影刺客', maxHp: 255, dmgMult: 1.38, fireRateMult: 0.82, critBonus: 0.32, headMult: 3.1, dmgReduce: 0.25, coinMult: 1.45, broilerDropBonus: 0.08, broilerCoinCost: 60, desc: '滑鏟冷卻減半！超高暴擊與 3.1 倍爆頭處決。' },
+            dragon_flame: { key: 'dragon_flame', badge: '🔥 龍息焚化專家', maxHp: 280, dmgMult: 1.44, fireRateMult: 0.85, critBonus: 0.20, headMult: 2.5, dmgReduce: 0.30, coinMult: 1.40, broilerDropBonus: 0.08, broilerCoinCost: 85, desc: '全武器傷害 +44%，烈焰風暴橫掃戰場。' },
+            frost_agent: { key: 'frost_agent', badge: '❄️ 寒霜極地特工', maxHp: 275, dmgMult: 1.35, fireRateMult: 0.84, critBonus: 0.28, headMult: 2.8, dmgReduce: 0.34, coinMult: 1.45, broilerDropBonus: 0.09, broilerCoinCost: 95, desc: '高減傷與高精準暴擊，冷靜掌控全場。' },
+            mecha_god: { key: 'mecha_god', badge: '☢️ 毀滅機甲戰神', maxHp: 380, dmgMult: 1.48, fireRateMult: 0.84, critBonus: 0.18, headMult: 2.5, dmgReduce: 0.50, coinMult: 1.50, broilerDropBonus: 0.10, broilerCoinCost: 120, desc: '380 超厚裝甲與 50% 減傷，全火力重裝輾壓！' },
+            royal_guard: { key: 'royal_guard', badge: '👑 皇家禁衛軍官', maxHp: 320, dmgMult: 1.42, fireRateMult: 0.82, critBonus: 0.25, headMult: 2.7, dmgReduce: 0.40, coinMult: 2.10, broilerDropBonus: 0.18, broilerCoinCost: 150, desc: '2.1 倍代幣與超高肉雞幣掉落，奢華統治戰場。' },
+            void_walker: { key: 'void_walker', badge: '🌌 虛空次元行者', maxHp: 310, dmgMult: 1.55, fireRateMult: 0.78, critBonus: 0.35, headMult: 3.3, dmgReduce: 0.38, coinMult: 1.75, broilerDropBonus: 0.14, broilerCoinCost: 180, desc: '射速 +22%、3.3 倍爆頭傷害的次元刺客。' },
+            doomsday_cmdr: { key: 'doomsday_cmdr', badge: '☄️ 末日審判指揮官', maxHp: 420, dmgMult: 1.68, fireRateMult: 0.76, critBonus: 0.36, headMult: 3.5, dmgReduce: 0.55, coinMult: 2.25, broilerDropBonus: 0.20, broilerCoinCost: 240, desc: '終極傳說職業！全屬性全面制霸肉雞軍團。' }
+        };
+
+        const MAPS = {
+            foundry: {
+                key: 'foundry', badge: '🏭 廢棄煉鋼廠', buildingName: '煉鋼廠中央控制室',
+                skyTop: '#0f172a', skyBottom: '#451a03', floorTop: '#1c1917', floorBottom: '#090d16',
+                desc: '鋼鐵高爐與重型集裝箱掩體，適合中近距離交火。',
+                covers: [
+                    { x: 0.12, w: 0.16, h: 0.11, color: '#334155', border: '#94a3b8', label: '鋼鐵集裝箱' },
+                    { x: 0.72, w: 0.16, h: 0.11, color: '#78350f', border: '#f59e0b', label: '防爆沙包陣' }
+                ]
+            },
+            cyber: {
+                key: 'cyber', badge: '🌃 霓虹賽博靶場', buildingName: '全息核心機房',
+                skyTop: '#090d16', skyBottom: '#311042', floorTop: '#0f172a', floorBottom: '#020617',
+                desc: '未來全息能源屏障與霓虹都市防線，視野清晰。',
+                covers: [
+                    { x: 0.14, w: 0.15, h: 0.10, color: 'rgba(6, 182, 212, 0.28)', border: '#22d3ee', label: '全息能源牆' },
+                    { x: 0.71, w: 0.15, h: 0.10, color: 'rgba(168, 85, 247, 0.28)', border: '#c084fc', label: '量子護盾壁' }
+                ]
+            },
+            desert: {
+                key: 'desert', badge: '🏜️ 沙漠軍事基地', buildingName: '前線指揮碉堡',
+                skyTop: '#451a03', skyBottom: '#b45309', floorTop: '#78350f', floorBottom: '#292524',
+                desc: '黃沙前線碉堡陣地，考驗遠距離精準射擊。',
+                covers: [
+                    { x: 0.13, w: 0.16, h: 0.11, color: '#57534e', border: '#d6d3d1', label: '混凝土掩體' },
+                    { x: 0.71, w: 0.16, h: 0.11, color: '#713f12', border: '#facc15', label: '軍用彈藥箱' }
+                ]
+            }
+        };
+
+        const WEATHERS = {
+            clear: { key: 'clear', name: '☀️ 晴朗戰場', desc: '能見度極佳，適合精準狙擊與遠距離點射。' },
+            rain: { key: 'rain', name: '🌧️ 狂風暴雨雷電', desc: '滂沱大雨與隨機閃電特效，氣氛拉滿。' },
+            sandstorm: { key: 'sandstorm', name: '🏜️ 遮天黃沙風暴', desc: '漫天黃沙飛舞，充滿荒漠求生壓迫感。' },
+            acid: { key: 'acid', name: '⚡ 霓虹電磁酸雨', desc: '賽博螢光酸雨傾瀉，充滿科幻末日風格。' }
+        };
+
+        const ALLY_DEFS = {
+            rifleman: { key: 'rifleman', name: '突擊支援兵・幽靈', role: '全自動步槍火力壓制', baseDamage: 28, baseCooldown: 0.45, unlockCost: 30, upgradeBaseCost: 25, posXRatio: 0.16, tracerColor: '#34d399', desc: '自動鎖定逼近的肉雞並進行高頻率步槍點射。' },
+            heavy_gunner: { key: 'heavy_gunner', name: '重機槍手・鐵壁', role: '加特林彈幕清場', baseDamage: 22, baseCooldown: 0.24, unlockCost: 50, upgradeBaseCost: 40, posXRatio: 0.84, tracerColor: '#fbbf24', desc: '架設重機槍瘋狂傾瀉彈幕，有效阻擋衝鋒雞群。' },
+            sniper_ally: { key: 'sniper_ally', name: '狙擊支援・鷹眼', role: '優先狙殺高血量雞王', baseDamage: 165, baseCooldown: 1.45, unlockCost: 75, upgradeBaseCost: 55, posXRatio: 0.28, tracerColor: '#38bdf8', desc: '專挑血量最高的敵軍進行致命反器材狙擊。' }
+        };
+
+        const ACHIEVEMENTS = [
+            { id: 'kill_10', icon: '🐔', title: '初出茅廬', desc: '累計擊殺 10 隻武裝肉雞', statKey: 'totalKills', target: 10, rewardCoins: 200, rewardBroiler: 15 },
+            { id: 'kill_100', icon: '🔥', title: '百雞斬將軍', desc: '累計擊殺 100 隻武裝肉雞', statKey: 'totalKills', target: 100, rewardCoins: 1200, rewardBroiler: 60 },
+            { id: 'combo_50', icon: '⚡', title: '狂暴連擊手', desc: '單場達成 50 HITS 連擊', statKey: 'maxComboEver', target: 50, rewardCoins: 400, rewardBroiler: 25 },
+            { id: 'combo_150', icon: '💥', title: '無雙連擊之神', desc: '單場達成 150 HITS 連擊', statKey: 'maxComboEver', target: 150, rewardCoins: 1500, rewardBroiler: 80 },
+            { id: 'headshot_30', icon: '🎯', title: '精準爆頭王', desc: '累計達成 30 次爆頭擊中', statKey: 'totalHeadshots', target: 30, rewardCoins: 600, rewardBroiler: 35 },
+            { id: 'damage_100k', icon: '☢️', title: '十萬火力傾瀉', desc: '生涯累計輸出 100,000 點傷害', statKey: 'totalDamageEver', target: 100000, rewardCoins: 1000, rewardBroiler: 50 },
+            { id: 'slide_20', icon: '💨', title: '極限滑鏟特工', desc: '累計發動 20 次戰術滑鏟', statKey: 'totalSlides', target: 20, rewardCoins: 350, rewardBroiler: 20 },
+            { id: 'building_5', icon: '🏢', title: '建築攻堅專家', desc: '累計進出戰術建築物 5 次', statKey: 'buildingEnters', target: 5, rewardCoins: 300, rewardBroiler: 20 },
+            { id: 'weapons_10', icon: '🔫', title: '現代軍火收藏家', desc: '解鎖 10 把現代或科幻槍械', statKey: 'ownedWeaponsCount', target: 10, rewardCoins: 1500, rewardBroiler: 75 },
+            { id: 'crates_5', icon: '🎁', title: '皇家軍需開箱王', desc: '開啟 5 個戰術槍皮補給箱', statKey: 'cratesOpened', target: 5, rewardCoins: 800, rewardBroiler: 45 }
+        ];
+
+        // ==========================================
+        // 永久存檔狀態與序列化管理
+        // ==========================================
+        const SAVE_STORAGE_KEY = 'broiler_simulator_fps_save_v1';
+        let coins = 500;
+        let broilerCoins = 90;
+        let currentWeaponKey = 'm4a1';
+        let gunsmithSelectedWeapon = 'm4a1';
+        let ownedWeapons = new Set(['m4a1']);
+        let weaponMods = {};
+        let currentArmorKey = 'none';
+        let ownedArmors = new Set(['none']);
+        let currentClassKey = 'assault';
+        let ownedClasses = new Set(['assault', 'sharpshooter', 'heavy', 'bounty', 'demolisher', 'rusher', 'medic', 'engineer', 'recon']);
+        let currentMapKey = 'foundry';
+        let currentWeatherKey = 'clear';
+        let equippedSkinKey = 'default';
+        let ownedSkins = new Set(['default']);
+        let allyLevels = { rifleman: 0, heavy_gunner: 0, sniper_ally: 0 };
+        let claimedAchievements = new Set();
+        let careerStats = {
+            totalKills: 0,
+            maxComboEver: 0,
+            totalHeadshots: 0,
+            totalDamageEver: 0,
+            totalSlides: 0,
+            buildingEnters: 0,
+            cratesOpened: 0
+        };
+
+        function getWeaponModState(wKey) {
+            if (!weaponMods[wKey]) {
+                weaponMods[wKey] = { scope: 0, muzzle: 0, barrel: 0, mag: 0 };
+            }
+            return weaponMods[wKey];
+        }
+
+        function buildSavePayload() {
+            return {
+                coins,
+                broilerCoins,
+                currentWeaponKey,
+                ownedWeapons: Array.from(ownedWeapons),
+                weaponMods,
+                currentArmorKey,
+                ownedArmors: Array.from(ownedArmors),
+                currentClassKey,
+                ownedClasses: Array.from(ownedClasses),
+                currentMapKey,
+                currentWeatherKey,
+                equippedSkinKey,
+                ownedSkins: Array.from(ownedSkins),
+                allyLevels,
+                claimedAchievements: Array.from(claimedAchievements),
+                careerStats,
+                savedAt: new Date().toLocaleTimeString()
+            };
+        }
+
+        function applySavePayload(data) {
+            if (!data || typeof data !== 'object') return;
+            if (typeof data.coins === 'number') coins = data.coins;
+            if (typeof data.broilerCoins === 'number') broilerCoins = data.broilerCoins;
+            if (data.currentWeaponKey && WEAPONS[data.currentWeaponKey]) currentWeaponKey = data.currentWeaponKey;
+            if (Array.isArray(data.ownedWeapons) && data.ownedWeapons.length > 0) {
+                ownedWeapons = new Set(data.ownedWeapons.filter(k => WEAPONS[k]));
+                ownedWeapons.add('m4a1');
+            }
+            if (data.weaponMods && typeof data.weaponMods === 'object') weaponMods = data.weaponMods;
+            if (data.currentArmorKey && ARMORS[data.currentArmorKey]) currentArmorKey = data.currentArmorKey;
+            if (Array.isArray(data.ownedArmors)) {
+                ownedArmors = new Set(data.ownedArmors.filter(k => ARMORS[k]));
+                ownedArmors.add('none');
+            }
+            if (data.currentClassKey && CLASSES[data.currentClassKey]) currentClassKey = data.currentClassKey;
+            if (Array.isArray(data.ownedClasses)) {
+                data.ownedClasses.forEach(k => { if (CLASSES[k]) ownedClasses.add(k); });
+            }
+            if (data.currentMapKey && MAPS[data.currentMapKey]) currentMapKey = data.currentMapKey;
+            if (data.currentWeatherKey && WEATHERS[data.currentWeatherKey]) currentWeatherKey = data.currentWeatherKey;
+            if (data.equippedSkinKey && SKINS[data.equippedSkinKey]) equippedSkinKey = data.equippedSkinKey;
+            if (Array.isArray(data.ownedSkins)) {
+                ownedSkins = new Set(data.ownedSkins.filter(k => SKINS[k]));
+                ownedSkins.add('default');
+            }
+            if (data.allyLevels && typeof data.allyLevels === 'object') {
+                allyLevels = { ...allyLevels, ...data.allyLevels };
+            }
+            if (Array.isArray(data.claimedAchievements)) {
+                claimedAchievements = new Set(data.claimedAchievements);
+            }
+            if (data.careerStats && typeof data.careerStats === 'object') {
+                careerStats = { ...careerStats, ...data.careerStats };
+            }
+        }
+
+        function saveGameProgress() {
+            try {
+                const payload = buildSavePayload();
+                localStorage.setItem(SAVE_STORAGE_KEY, JSON.stringify(payload));
+                const tsEl = document.getElementById('lastSavedTimestamp');
+                if (tsEl) tsEl.innerText = `狀態：已永久保存 (${payload.savedAt})`;
+            } catch (e) {}
+        }
+
+        function loadGameProgress() {
+            try {
+                const raw = localStorage.getItem(SAVE_STORAGE_KEY);
+                if (raw) applySavePayload(JSON.parse(raw));
+            } catch (e) {}
+        }
+
+        window.manualSaveGame = function() {
+            saveGameProgress();
+            renderSaveUI();
+            showToastMessage('💾 戰術進度已立即永久保存！');
+        };
+
+        window.exportSaveCode = function() {
+            saveGameProgress();
+            const code = btoa(unescape(encodeURIComponent(JSON.stringify(buildSavePayload()))));
+            const area = document.getElementById('saveCodeTextarea');
+            if (area) {
+                area.value = code;
+                area.select();
+                try { document.execCommand('copy'); } catch (e) {}
+            }
+            showToastMessage('📋 加密存檔代碼已產生並複製至剪貼簿！');
+        };
+
+        window.importSaveCode = function() {
+            const area = document.getElementById('saveCodeTextarea');
+            if (!area || !area.value.trim()) {
+                showToastMessage('⚠️ 請先在下方貼上有效的存檔代碼！');
+                return;
+            }
+            try {
+                const decoded = decodeURIComponent(escape(atob(area.value.trim())));
+                const parsed = JSON.parse(decoded);
+                applySavePayload(parsed);
+                saveGameProgress();
+                renderMenuUI();
+                renderShopWeaponPreviews();
+                renderSaveUI();
+                showToastMessage('📥 存檔代碼還原成功！');
+            } catch (e) {
+                showToastMessage('❌ 存檔代碼格式錯誤或已損毀！');
+            }
+        };
+
+        window.resetSaveData = function() {
+            localStorage.removeItem(SAVE_STORAGE_KEY);
+            coins = 500;
+            broilerCoins = 90;
+            currentWeaponKey = 'm4a1';
+            ownedWeapons = new Set(['m4a1']);
+            weaponMods = {};
+            currentArmorKey = 'none';
+            ownedArmors = new Set(['none']);
+            currentClassKey = 'assault';
+            currentMapKey = 'foundry';
+            currentWeatherKey = 'clear';
+            equippedSkinKey = 'default';
+            ownedSkins = new Set(['default']);
+            allyLevels = { rifleman: 0, heavy_gunner: 0, sniper_ally: 0 };
+            claimedAchievements = new Set();
+            careerStats = { totalKills: 0, maxComboEver: 0, totalHeadshots: 0, totalDamageEver: 0, totalSlides: 0, buildingEnters: 0, cratesOpened: 0 };
+            saveGameProgress();
+            renderMenuUI();
+            renderShopWeaponPreviews();
+            renderSaveUI();
+            showToastMessage('⚠️ 全部戰術進度已重置為初始狀態！');
+        };
+
+        loadGameProgress();
+
+        // ==========================================
+        // 遊戲核心狀態與玩家移動/滑鏟/建築狀態
+        // ==========================================
+        let gameState = 'START';
+        let isRangeMode = false;
+        let rangeStartTime = 0;
+        let rangeShotsFired = 0;
+        let rangeHeadshots = 0;
+        let rangeTargets = [];
+
+        let playerHp = 210;
+        let playerMaxHp = 210;
+        let playerShield = 0;
+        let playerMaxShield = 0;
+        let isInsideBuilding = false;
+
+        // 彈匣與換彈系統狀態
+        let currentAmmo = 30;
+        let maxAmmo = 30;
+        let isReloading = false;
+        let reloadTimer = 0;
+        let reloadDuration = 1.25;
+
+        let playerXOffset = 0;
+        let playerZOffset = 0;
+        let isSliding = false;
+        let slideTimer = 0;
+        let slideCooldown = 0;
+        let slideDirX = 0;
+        let slideDirZ = 0;
+
+        let totalDamage = 0;
+        let combo = 0;
+        let comboTimer = 0;
+        let sessionKills = 0;
+        let sessionMaxCombo = 0;
+        let sessionDamage = 0;
+        let sessionCoinsEarned = 0;
+        let sessionBroilerEarned = 0;
+
+        let isFiring = false;
+        let lastFireTime = 0;
+        let isScoped = false;
+        let pointerX = width / 2;
+        let pointerY = height / 2;
+        let screenShake = 0;
+        let gunRecoil = 0;
+        let muzzleFlashTimer = 0;
+        let lightningFlash = 0;
+        let allyCooldowns = { rifleman: 0.4, heavy_gunner: 0.2, sniper_ally: 0.8 };
+        let allyMuzzleFlashes = { rifleman: 0, heavy_gunner: 0, sniper_ally: 0 };
+        let enemies = [];
+        let enemyProjectiles = [];
+        let feathers = [];
+        let sparks = [];
+        let shells = [];
+        let tracers = [];
+        let damagePopups = [];
+        let shockwaves = [];
+        let weatherParticles = [];
+
+        function initWeatherParticles() {
+            weatherParticles = [];
+            if (currentWeatherKey === 'clear') return;
+            const count = currentWeatherKey === 'sandstorm' ? 95 : 130;
+            for (let i = 0; i < count; i++) {
+                weatherParticles.push({
+                    x: Math.random() * width,
+                    y: Math.random() * height,
+                    vx: currentWeatherKey === 'sandstorm' ? (8 + Math.random() * 6) : -2.5,
+                    vy: currentWeatherKey === 'sandstorm' ? (1 + Math.random() * 2) : (14 + Math.random() * 8),
+                    len: 12 + Math.random() * 14,
+                    size: 2 + Math.random() * 3
+                });
+            }
+        }
+
+        function updateAndDrawWeather() {
+            if (currentWeatherKey === 'clear') return;
+            ctx.save();
+            if (currentWeatherKey === 'rain') {
+                if (Math.random() < 0.005) lightningFlash = 0.45;
+                if (lightningFlash > 0) {
+                    ctx.fillStyle = `rgba(224, 242, 254, ${lightningFlash})`;
+                    ctx.fillRect(0, 0, width, height);
+                    lightningFlash -= 0.05;
+                }
+                ctx.strokeStyle = 'rgba(147, 197, 253, 0.55)';
+                ctx.lineWidth = 1.5;
+                weatherParticles.forEach(p => {
+                    p.x += p.vx;
+                    p.y += p.vy;
+                    if (p.y > height) { p.y = -20; p.x = Math.random() * width; }
+                    if (p.x < 0) p.x = width;
+                    ctx.beginPath();
+                    ctx.moveTo(p.x, p.y);
+                    ctx.lineTo(p.x + p.vx, p.y + p.len);
+                    ctx.stroke();
+                });
+            } else if (currentWeatherKey === 'sandstorm') {
+                ctx.fillStyle = 'rgba(217, 119, 6, 0.16)';
+                ctx.fillRect(0, 0, width, height);
+                ctx.fillStyle = 'rgba(253, 224, 71, 0.55)';
+                weatherParticles.forEach(p => {
+                    p.x += p.vx;
+                    p.y += p.vy;
+                    if (p.x > width) { p.x = -10; p.y = Math.random() * height; }
+                    if (p.y > height) p.y = 0;
+                    ctx.beginPath();
+                    ctx.arc(p.x, p.y, p.size, 0, Math.PI * 2);
+                    ctx.fill();
+                });
+            } else if (currentWeatherKey === 'acid') {
+                ctx.fillStyle = 'rgba(16, 185, 129, 0.08)';
+                ctx.fillRect(0, 0, width, height);
+                ctx.strokeStyle = 'rgba(52, 211, 153, 0.65)';
+                ctx.lineWidth = 1.8;
+                weatherParticles.forEach(p => {
+                    p.x += p.vx;
+                    p.y += p.vy;
+                    if (p.y > height) { p.y = -20; p.x = Math.random() * width; }
+                    if (p.x < 0) p.x = width;
+                    ctx.beginPath();
+                    ctx.moveTo(p.x, p.y);
+                    ctx.lineTo(p.x + p.vx, p.y + p.len);
+                    ctx.stroke();
+                });
+            }
+            ctx.restore();
+        }
+        window.toggleBuildingInterior = function() {
+            if (gameState !== 'PLAYING') return;
+            isInsideBuilding = !isInsideBuilding;
+            careerStats.buildingEnters++;
+            checkAchievementsProgress();
+            updateHudBars();
+            screenShake = 6;
+            const bName = MAPS[currentMapKey].buildingName;
+            damagePopups.push({
+                x: width * 0.5,
+                y: height * 0.45,
+                vy: -1.8,
+                text: isInsideBuilding ? `🏢 已進入【${bName}】(獲得 25% 防禦減傷)` : '🏞️ 已撤出至室外前線戰場',
+                isCrit: false,
+                isHeadshot: false,
+                scale: 1.15,
+                life: 1.2,
+                customColor: '#22d3ee'
+            });
+        };
+
+        window.toggleSniperScope = function() {
+            const weapon = WEAPONS[currentWeaponKey];
+            if (!weapon || weapon.category !== 'SR') {
+                isScoped = false;
+                return;
+            }
+            isScoped = !isScoped;
+            playHitSound(false);
+            updateScopeButtonVisibility();
+        };
+
+        window.triggerSlide = function() {
+            if (gameState !== 'PLAYING' || isSliding || slideCooldown > 0) return;
+            isSliding = true;
+            slideTimer = 0.42;
+            slideCooldown = currentClassKey === 'cyber_assassin' ? 0.55 : 1.1;
+            slideDirX = (window.moveInput.right ? 1 : 0) - (window.moveInput.left ? 1 : 0);
+            slideDirZ = (window.moveInput.forward ? 1 : 0) - (window.moveInput.backward ? 1 : 0);
+            if (slideDirX === 0 && slideDirZ === 0) slideDirZ = 1;
+            careerStats.totalSlides++;
+            checkAchievementsProgress();
+            playSlideSound();
+            screenShake = Math.max(screenShake, 7);
+            for (let i = 0; i < 12; i++) {
+                sparks.push({
+                    x: width * 0.5 + (Math.random() - 0.5) * 120,
+                    y: height * 0.88,
+                    vx: (Math.random() - 0.5) * 14,
+                    vy: -Math.random() * 6 - 2,
+                    life: 0.7,
+                    color: '#22d3ee'
+                });
+            }
+        };
+
+        function updateScopeButtonVisibility() {
+            const btn = document.getElementById('sniperScopeBtn');
+            const weapon = WEAPONS[currentWeaponKey];
+            if (!btn) return;
+            if (weapon && weapon.category === 'SR') {
+                btn.classList.remove('hidden');
+                btn.querySelector('span').innerText = isScoped ? '🔭 關閉倍鏡' : '🔭 開鏡狙擊';
+            } else {
+                btn.classList.add('hidden');
+                isScoped = false;
+            }
+        }
+
+        function drawSniperScopeOverlay() {
+            ctx.save();
+            // 暗角遮罩
+            const grad = ctx.createRadialGradient(pointerX, pointerY, Math.min(width, height) * 0.22, pointerX, pointerY, Math.max(width, height) * 0.65);
+            grad.addColorStop(0, 'rgba(0,0,0,0)');
+            grad.addColorStop(0.75, 'rgba(0,0,0,0.88)');
+            grad.addColorStop(1, 'rgba(0,0,0,0.98)');
+            ctx.fillStyle = grad;
+            ctx.fillRect(0, 0, width, height);
+
+            const scopeRadius = Math.min(width, height) * 0.34;
+            ctx.strokeStyle = '#22d3ee';
+            ctx.lineWidth = 3;
+            ctx.beginPath();
+            ctx.arc(pointerX, pointerY, scopeRadius, 0, Math.PI * 2);
+            ctx.stroke();
+
+            // 戰術十字線與刻度
+            ctx.strokeStyle = 'rgba(239, 68, 68, 0.85)';
+            ctx.lineWidth = 1.5;
+            ctx.beginPath();
+            ctx.moveTo(pointerX - scopeRadius, pointerY);
+            ctx.lineTo(pointerX + scopeRadius, pointerY);
+            ctx.moveTo(pointerX, pointerY - scopeRadius);
+            ctx.lineTo(pointerX, pointerY + scopeRadius);
+            ctx.stroke();
+
+            ctx.fillStyle = '#ef4444';
+            ctx.beginPath();
+            ctx.arc(pointerX, pointerY, 3, 0, Math.PI * 2);
+            ctx.fill();
+
+            ctx.fillStyle = '#22d3ee';
+            ctx.font = 'bold 12px "Noto Sans TC"';
+            ctx.textAlign = 'center';
+            ctx.fillText('2.1X 光學高倍鏡 • 爆頭傷害 +40%', pointerX, pointerY + scopeRadius + 22);
+            ctx.restore();
+        }
+
+        function getActiveWeaponColors(weapon) {
+            const skin = SKINS[equippedSkinKey] || SKINS.default;
+            if (skin.primary && skin.accent) {
+                return { primary: skin.primary, accent: skin.accent, isSpecialSkin: true };
+            }
+            return { primary: weapon.color, accent: weapon.tracerColor, isSpecialSkin: false };
+        }
+
+        function getStatValue(statKey) {
+            if (statKey === 'ownedWeaponsCount') return ownedWeapons.size;
+            return careerStats[statKey] || 0;
+        }
+
+        function checkAchievementsProgress() {
+            let unclaimedCount = 0;
+            ACHIEVEMENTS.forEach(ach => {
+                if (!claimedAchievements.has(ach.id) && getStatValue(ach.statKey) >= ach.target) {
+                    unclaimedCount++;
+                }
+            });
+            const badge = document.getElementById('achievementTabBadge');
+            if (badge) {
+                if (unclaimedCount > 0) {
+                    badge.innerText = unclaimedCount;
+                    badge.classList.remove('hidden');
+                } else {
+                    badge.classList.add('hidden');
+                }
+            }
+        }
+
+        window.claimAchievement = function(id) {
+            const ach = ACHIEVEMENTS.find(a => a.id === id);
+            if (!ach || claimedAchievements.has(id) || getStatValue(ach.statKey) < ach.target) return;
+            claimedAchievements.add(id);
+            coins += ach.rewardCoins;
+            broilerCoins += ach.rewardBroiler;
+            playAchievementSound();
+            saveGameProgress();
+            updateAllCurrencyDisplays();
+            checkAchievementsProgress();
+            renderAchievementsUI();
+            showToastMessage(`🏆 已領取【${ach.title}】獎勵！`);
+        };
+
+        window.claimAllAchievements = function() {
+            let totalC = 0;
+            let totalB = 0;
+            ACHIEVEMENTS.forEach(ach => {
+                if (!claimedAchievements.has(ach.id) && getStatValue(ach.statKey) >= ach.target) {
+                    claimedAchievements.add(ach.id);
+                    totalC += ach.rewardCoins;
+                    totalB += ach.rewardBroiler;
+                }
+            });
+            if (totalC > 0 || totalB > 0) {
+                coins += totalC;
+                broilerCoins += totalB;
+                playAchievementSound();
+                saveGameProgress();
+                updateAllCurrencyDisplays();
+                checkAchievementsProgress();
+                renderAchievementsUI();
+                showToastMessage(`✨ 一鍵領取 +${totalC} 🪙 / +${totalB} 🐔！`);
+            } else {
+                showToastMessage('目前沒有可領取的成就獎勵。');
+            }
+        };
+
+        window.downloadGameFile = function() {
+            saveGameProgress();
+            const htmlContent = '<!DOCTYPE html>\n' + document.documentElement.outerHTML;
+            const blob = new Blob([htmlContent], { type: 'text/html;charset=utf-8' });
+            const url = URL.createObjectURL(blob);
+            const a = document.createElement('a');
+            a.href = url;
+            a.download = '肉雞模擬器_FPS猛攻版.html';
+            document.body.appendChild(a);
+            a.click();
+            document.body.removeChild(a);
+            URL.revokeObjectURL(url);
+            showToastMessage('💾 單機版遊戲 (.html) 已開始下載！');
+        };
+
+        function drawWeaponSilhouette(gCtx, weapon, w, h) {
+            gCtx.clearRect(0, 0, w, h);
+            const colors = getActiveWeaponColors(weapon);
+            const cx = w * 0.5;
+            const cy = h * 0.56;
+            const t = weapon.type;
+
+            gCtx.save();
+            gCtx.translate(cx, cy);
+            gCtx.shadowColor = colors.accent;
+            gCtx.shadowBlur = colors.isSpecialSkin ? 12 : 6;
+
+            gCtx.fillStyle = colors.primary;
+            gCtx.strokeStyle = '#9ca3af';
+            gCtx.lineWidth = 1.2;
+
+            if (t === 'smg') {
+                gCtx.fillRect(-35, -10, 62, 16);
+                gCtx.fillRect(27, -7, 24, 10);
+                gCtx.fillRect(-5, 6, 10, 22);
+                gCtx.fillRect(-25, 6, 9, 16);
+                gCtx.fillStyle = colors.accent;
+                gCtx.fillRect(-15, -14, 16, 4);
+            } else if (t === 'shotgun') {
+                gCtx.fillRect(-52, -6, 30, 14);
+                gCtx.fillRect(-22, -10, 58, 17);
+                gCtx.fillRect(36, -8, 36, 7);
+                gCtx.fillStyle = colors.accent;
+                gCtx.beginPath();
+                gCtx.arc(6, 10, 12, 0, Math.PI * 2);
+                gCtx.fill();
+            } else if (t === 'sniper') {
+                gCtx.fillRect(-62, -6, 36, 15);
+                gCtx.fillRect(-26, -10, 52, 16);
+                gCtx.fillRect(26, -7, 54, 6);
+                gCtx.fillStyle = colors.accent;
+                gCtx.fillRect(76, -10, 12, 12);
+                gCtx.fillStyle = '#0f172a';
+                gCtx.fillRect(-16, -21, 34, 8);
+            } else if (t === 'gatling') {
+                gCtx.fillRect(-48, -14, 46, 26);
+                gCtx.fillStyle = '#6b7280';
+                for (let b = -9; b <= 7; b += 4) {
+                    gCtx.fillRect(-2, b, 68, 2.5);
+                }
+                gCtx.fillStyle = colors.accent;
+                gCtx.fillRect(58, -11, 6, 20);
+            } else if (t === 'rocket') {
+                gCtx.fillRect(-58, -13, 118, 22);
+                gCtx.fillStyle = colors.accent;
+                gCtx.fillRect(56, -15, 10, 26);
+                gCtx.fillRect(-62, -15, 8, 26);
+                gCtx.fillRect(-12, 9, 10, 15);
+            } else if (t === 'plasma') {
+                gCtx.fillRect(-46, -11, 56, 22);
+                gCtx.fillRect(10, -11, 56, 6);
+                gCtx.fillRect(10, 3, 56, 6);
+                gCtx.fillStyle = colors.accent;
+                gCtx.fillRect(12, -3, 50, 4);
+                gCtx.beginPath();
+                gCtx.arc(-12, 0, 7, 0, Math.PI * 2);
+                gCtx.fill();
+            } else {
+                // rifle
+                gCtx.fillRect(-52, -7, 30, 14);
+                gCtx.fillRect(-22, -11, 54, 16);
+                gCtx.fillRect(32, -8, 36, 9);
+                gCtx.fillRect(6, 5, 11, 20);
+                gCtx.fillStyle = colors.accent;
+                gCtx.fillRect(-8, -16, 16, 5);
+            }
+
+            gCtx.restore();
+        }
+
+        function drawFirstPersonGun() {
+            const weapon = WEAPONS[currentWeaponKey] || WEAPONS.m4a1;
+            const mods = getWeaponModState(currentWeaponKey);
+            const colors = getActiveWeaponColors(weapon);
+            const t = weapon.type;
+
+            const reloadProgress = isReloading ? Math.sin((1 - reloadTimer / reloadDuration) * Math.PI) : 0;
+            const swayX = (pointerX - width / 2) * 0.045 + Math.sin(Date.now() * 0.005) * 4 - reloadProgress * 35;
+            const swayY = (pointerY - height / 2) * 0.035 + Math.abs(Math.cos(Date.now() * 0.005)) * 4 + (isSliding ? 28 : 0) + reloadProgress * 75;
+
+            const baseX = width * 0.67 + swayX + gunRecoil * 0.6;
+            const baseY = height * 0.87 + swayY + gunRecoil * 1.1;
+
+            ctx.save();
+            ctx.translate(baseX, baseY);
+            ctx.rotate(-0.14 - gunRecoil * 0.0045 + (isSliding ? -0.18 : 0) + reloadProgress * 0.55);
+
+            if (colors.isSpecialSkin) {
+                ctx.shadowColor = colors.accent;
+                ctx.shadowBlur = 16;
+            }
+
+            // 槍管繪製
+            if (t === 'gatling') {
+                const spinOffset = isFiring ? (Date.now() * 0.025) : 0;
+                for (let i = 0; i < 6; i++) {
+                    const angle = spinOffset + (i * Math.PI * 2) / 6;
+                    const yOff = Math.sin(angle) * 14;
+                    ctx.fillStyle = i % 2 === 0 ? '#6b7280' : '#374151';
+                    ctx.fillRect(-200, -34 + yOff, 190, 6);
+                }
+                ctx.fillStyle = colors.accent;
+                ctx.fillRect(-190, -48, 12, 34);
+                ctx.fillRect(-115, -48, 12, 34);
+            } else if (t === 'plasma') {
+                ctx.fillStyle = colors.primary;
+                ctx.fillRect(-210, -46, 180, 12);
+                ctx.fillRect(-210, -20, 180, 12);
+                ctx.fillStyle = colors.accent;
+                ctx.fillRect(-205, -33, 170, 11);
+            } else if (t === 'sniper') {
+                ctx.fillStyle = '#1f2937';
+                ctx.fillRect(-250, -35, 195, 11);
+                ctx.fillStyle = colors.accent;
+                ctx.fillRect(-265, -40, 22, 21);
+            } else if (t === 'rocket') {
+                ctx.fillStyle = colors.primary;
+                ctx.fillRect(-235, -52, 270, 42);
+                ctx.fillStyle = colors.accent;
+                ctx.fillRect(-242, -55, 16, 48);
+            } else if (t === 'shotgun') {
+                ctx.fillStyle = '#1f2937';
+                ctx.fillRect(-190, -38, 155, 14);
+                ctx.fillStyle = colors.accent;
+                ctx.beginPath();
+                ctx.arc(-50, 2, 24, 0, Math.PI * 2);
+                ctx.fill();
+            } else {
+                ctx.fillStyle = '#1f2937';
+                ctx.fillRect(-185, -34, 150, 13);
+                if (mods.muzzle > 0) {
+                    ctx.fillStyle = '#111827';
+                    ctx.fillRect(-215, -37, 32, 19);
+                }
+            }
+
+            // 機匣主體
+            ctx.fillStyle = colors.primary;
+            ctx.fillRect(-65, -45, 135, 42);
+
+            // 瞄準鏡 (或改槍升級高倍鏡)
+            if (mods.scope > 0 || t === 'sniper') {
+                ctx.fillStyle = '#0f172a';
+                ctx.fillRect(-52, -68, 74, 18);
+                ctx.fillStyle = colors.accent;
+                ctx.beginPath();
+                ctx.arc(-52, -59, 7, 0, Math.PI * 2);
+                ctx.fill();
+            } else {
+                ctx.fillStyle = '#111827';
+                ctx.fillRect(-35, -60, 42, 14);
+                ctx.fillStyle = colors.accent;
+                ctx.fillRect(-28, -56, 26, 7);
+            }
+
+            // 擴容彈匣
+            const magH = 52 + mods.mag * 10;
+            ctx.fillStyle = mods.mag > 0 ? colors.accent : '#1f2937';
+            ctx.fillRect(-30, -4, 24, magH);
+
+            // 槍口火光
+            if (muzzleFlashTimer > 0) {
+                const muzzleX = t === 'sniper' ? -275 : (t === 'rocket' ? -250 : -205);
+                ctx.save();
+                ctx.translate(muzzleX, -29);
+                ctx.fillStyle = colors.accent;
+                ctx.beginPath();
+                for (let i = 0; i < 8; i++) {
+                    const angle = (i * Math.PI) / 4 + Math.random() * 0.25;
+                    const rad = i % 2 === 0 ? (48 + Math.random() * 28) : 16;
+                    if (i === 0) ctx.moveTo(Math.cos(angle) * rad, Math.sin(angle) * rad);
+                    else ctx.lineTo(Math.cos(angle) * rad, Math.sin(angle) * rad);
+                }
+                ctx.closePath();
+                ctx.fill();
+                ctx.restore();
+                muzzleFlashTimer--;
+            }
+
+            ctx.restore();
+        }
+
+        // ==========================================
+        // 彈匣容量計算與換彈邏輯
+        // ==========================================
+        function getWeaponMaxAmmo(wKey) {
+            const w = WEAPONS[wKey] || WEAPONS.m4a1;
+            const mods = getWeaponModState(wKey);
+            const baseMap = {
+                smg: 35,
+                rifle: 30,
+                shotgun: 8,
+                sniper: 5,
+                gatling: 150,
+                rocket: 4,
+                plasma: 45
+            };
+            const base = baseMap[w.type] || 30;
+            return Math.round(base * (1 + (mods.mag || 0) * 0.22));
+        }
+
+        function updateAmmoHUD() {
+            const el = document.getElementById('hudAmmoText');
+            const btn = document.getElementById('reloadBtn');
+            if (!el) return;
+            if (isRangeMode) {
+                el.innerText = '∞ / ∞';
+                el.className = 'font-military text-xl sm:text-2xl text-cyan-400 leading-none';
+                if (btn) btn.innerText = '🎯 靶場無限彈';
+                return;
+            }
+            if (isReloading) {
+                const pct = Math.min(100, Math.round((1 - reloadTimer / reloadDuration) * 100));
+                el.innerText = `換彈中 ${pct}%`;
+                el.className = 'font-military text-lg sm:text-xl text-orange-400 leading-none';
+            } else {
+                el.innerText = `${currentAmmo} / ${maxAmmo}`;
+                el.className = currentAmmo <= Math.ceil(maxAmmo * 0.25)
+                    ? 'font-military text-xl sm:text-2xl text-red-500 leading-none animate-pulse'
+                    : 'font-military text-xl sm:text-2xl text-yellow-400 leading-none';
+            }
+            if (btn) btn.innerText = isReloading ? '⏳ 裝填中...' : '🔄 換彈 (R)';
+        }
+
+        window.triggerReload = function() {
+            if (gameState !== 'PLAYING' || isRangeMode || isReloading) return;
+            if (currentAmmo >= maxAmmo) return;
+            const weapon = WEAPONS[currentWeaponKey] || WEAPONS.m4a1;
+            const mods = getWeaponModState(currentWeaponKey);
+            const baseDur = weapon.type === 'gatling' ? 2.1 : (weapon.type === 'rocket' ? 1.8 : (weapon.type === 'smg' ? 0.95 : 1.25));
+            reloadDuration = Math.max(0.45, baseDur * Math.pow(0.9, mods.mag || 0));
+            reloadTimer = reloadDuration;
+            isReloading = true;
+            isScoped = false;
+            updateScopeButtonVisibility();
+            playReloadSound(false);
+            updateAmmoHUD();
+        };
+
+        // ==========================================
+        // 主菜單 UI 渲染引擎
+        // ==========================================
+        function updateAllCurrencyDisplays() {
+            const cStr = Math.floor(coins).toLocaleString();
+            const bStr = Math.floor(broilerCoins).toLocaleString();
+            ['menuCoinText', 'hudCoinText'].forEach(id => {
+                const el = document.getElementById(id);
+                if (el) el.innerText = cStr;
+            });
+            ['menuBroilerCoinText', 'hudBroilerCoinText'].forEach(id => {
+                const el = document.getElementById(id);
+                if (el) el.innerText = bStr;
+            });
+        }
+
+        window.switchMenuTab = function(tabName) {
+            ['armory', 'squad', 'gunsmith', 'armor', 'crates', 'tactical', 'achievements', 'save'].forEach(t => {
+                const btn = document.getElementById('tabBtn-' + t);
+                const content = document.getElementById('tabContent-' + t);
+                if (btn) {
+                    if (t === tabName) {
+                        btn.classList.add('active');
+                        btn.classList.remove('bg-gray-800/80', 'text-gray-300');
+                    } else {
+                        btn.classList.remove('active');
+                        btn.classList.add('bg-gray-800/80', 'text-gray-300');
+                    }
+                }
+                if (content) content.classList.toggle('hidden', t !== tabName);
+            });
+
+            if (tabName === 'armory') renderShopWeaponPreviews();
+            else if (tabName === 'squad') renderSquadUI();
+            else if (tabName === 'gunsmith') renderGunsmithUI();
+            else if (tabName === 'armor') renderArmorUI();
+            else if (tabName === 'achievements') renderAchievementsUI();
+            else if (tabName === 'save') renderSaveUI();
+        };
+
+        function renderSquadUI() {
+            const activeCount = Object.values(allyLevels).filter(lv => lv > 0).length;
+            const badge = document.getElementById('activeSquadCountBadge');
+            if (badge) badge.innerText = `已出戰隊友：${activeCount} / 3`;
+
+            const grid = document.getElementById('squadAlliesGrid');
+            if (!grid) return;
+
+            grid.innerHTML = Object.values(ALLY_DEFS).map(ally => {
+                const lv = allyLevels[ally.key] || 0;
+                const maxLv = 10;
+                const isRecruited = lv > 0;
+                const upgradeCost = ally.upgradeBaseCost * lv;
+                const curDmg = isRecruited ? Math.round(ally.baseDamage * (1 + (lv - 1) * 0.35)) : ally.baseDamage;
+                const curRate = isRecruited ? (1 / (ally.baseCooldown * Math.pow(0.93, lv - 1))).toFixed(1) : (1 / ally.baseCooldown).toFixed(1);
+
+                let btnHtml = '';
+                if (!isRecruited) {
+                    const canRecruit = broilerCoins >= ally.unlockCost;
+                    btnHtml = `<button onclick="recruitOrUpgradeAlly('${ally.key}')" class="w-full py-2.5 rounded-xl text-xs font-black ${canRecruit ? 'bg-gradient-to-r from-emerald-600 to-teal-500 text-white hover:brightness-110 cursor-pointer' : 'bg-gray-700 text-gray-400 cursor-not-allowed'}">🐔 消耗 ${ally.unlockCost} 肉雞幣招募</button>`;
+                } else if (lv >= maxLv) {
+                    btnHtml = `<span class="w-full py-2.5 text-center rounded-xl text-xs font-black bg-emerald-950 text-emerald-300 border border-emerald-500/40">👑 已達滿級戰神 (Lv.10)</span>`;
+                } else {
+                    const canUpgrade = broilerCoins >= upgradeCost;
+                    btnHtml = `<button onclick="recruitOrUpgradeAlly('${ally.key}')" class="w-full py-2.5 rounded-xl text-xs font-black ${canUpgrade ? 'bg-gradient-to-r from-purple-600 to-indigo-500 text-white hover:brightness-110 cursor-pointer' : 'bg-gray-700 text-gray-400 cursor-not-allowed'}">🐔 消耗 ${upgradeCost} 肉雞幣升級至 Lv.${lv + 1}</button>`;
+                }
+
+                return `
+                    <div class="tactical-card ${isRecruited ? 'selected' : ''} rounded-2xl p-4 flex flex-col justify-between">
+                        <div>
+                            <div class="flex justify-between items-center mb-1.5">
+                                <span class="font-black text-base text-white">${ally.name}</span>
+                                <span class="text-xs font-black px-2 py-0.5 rounded ${isRecruited ? 'bg-emerald-950 text-emerald-300 border border-emerald-500/40' : 'bg-gray-800 text-gray-400'}">
+                                    ${isRecruited ? `Lv.${lv} 出戰中` : '未招募'}
+                                </span>
+                            </div>
+                            <div class="text-xs font-bold text-yellow-300 mb-2">定位：${ally.role}</div>
+                            <p class="text-xs text-gray-300 mb-3">${ally.desc}</p>
+                            <div class="bg-black/50 rounded-xl p-2.5 border border-white/10 text-xs space-y-1 mb-3">
+                                <div class="flex justify-between"><span class="text-gray-400">單發支援火力：</span><span class="font-black text-yellow-400">${curDmg}</span></div>
+                                <div class="flex justify-between"><span class="text-gray-400">自動射擊頻率：</span><span class="font-black text-cyan-400">${curRate} 發/秒</span></div>
+                            </div>
+                        </div>
+                        ${btnHtml}
+                    </div>
+                `;
+            }).join('');
+        }
+
+        window.recruitOrUpgradeAlly = function(allyKey) {
+            const ally = ALLY_DEFS[allyKey];
+            if (!ally) return;
+            const lv = allyLevels[allyKey] || 0;
+            if (lv >= 10) return;
+            const cost = lv === 0 ? ally.unlockCost : ally.upgradeBaseCost * lv;
+            if (broilerCoins < cost) {
+                showToastMessage('⚠️ 肉雞幣不足！擊殺敵人或完成成就即可獲得肉雞幣。');
+                return;
+            }
+            broilerCoins -= cost;
+            allyLevels[allyKey] = lv + 1;
+            playAchievementSound();
+            saveGameProgress();
+            updateAllCurrencyDisplays();
+            renderSquadUI();
+        };
+
+        function renderShopWeaponPreviews() {
+            Object.values(WEAPONS).forEach(w => {
+                const previewCanvas = document.getElementById(`preview-canvas-${w.key}`);
+                if (previewCanvas) {
+                    const pCtx = previewCanvas.getContext('2d');
+                    drawWeaponSilhouette(pCtx, w, previewCanvas.width, previewCanvas.height);
+                }
+            });
+        }
+
+        function renderMenuUI() {
+            updateAllCurrencyDisplays();
+            checkAchievementsProgress();
+
+            const ownedCounter = document.getElementById('armoryOwnedCounter');
+            if (ownedCounter) ownedCounter.innerText = `已解鎖 ${ownedWeapons.size} / 50`;
+
+            const weaponGrid = document.getElementById('weaponShopGrid');
+            if (weaponGrid) {
+                const filteredWeapons = Object.values(WEAPONS).filter(w =>
+                    currentArmoryFilter === 'ALL' || w.category === currentArmoryFilter
+                );
+                weaponGrid.innerHTML = filteredWeapons.map(w => {
+                    const isOwned = ownedWeapons.has(w.key);
+                    const isEquipped = currentWeaponKey === w.key;
+                    const mods = getWeaponModState(w.key);
+                    const totalModLv = mods.scope + mods.muzzle + mods.barrel + mods.mag;
+                    let actionHtml = '';
+                    if (isEquipped) {
+                        actionHtml = `<span class="px-3 py-1.5 rounded-lg text-xs font-black bg-yellow-500 text-black">✔ 已裝備</span>`;
+                    } else if (isOwned) {
+                        actionHtml = `<button onclick="equipWeapon('${w.key}')" class="px-3 py-1.5 rounded-lg text-xs font-black bg-emerald-600 hover:bg-emerald-500 text-white cursor-pointer">切換裝備</button>`;
+                    } else {
+                        const canAfford = coins >= w.price;
+                        actionHtml = `<button onclick="buyWeapon('${w.key}')" class="px-3 py-1.5 rounded-lg text-xs font-black ${canAfford ? 'bg-orange-600 hover:bg-orange-500 text-white cursor-pointer' : 'bg-gray-700 text-gray-400 cursor-not-allowed'}">🪙 ${w.price} 購買</button>`;
+                    }
+                    return `
+                        <div class="tactical-card ${isEquipped ? 'selected' : ''} rounded-2xl p-3.5 flex flex-col justify-between">
+                            <div>
+                                <div class="flex justify-between items-start gap-2 mb-1.5">
+                                    <div>
+                                        <span class="text-[10px] font-black px-2 py-0.5 rounded bg-gray-900 text-yellow-400 border border-yellow-500/30 mr-1">${w.category}</span>
+                                        <span class="font-black text-sm text-white">${w.name}</span>
+                                    </div>
+                                    ${totalModLv > 0 ? `<span class="text-[10px] px-2 py-0.5 rounded bg-cyan-950 text-cyan-300 border border-cyan-500/40 shrink-0">改裝+${totalModLv}</span>` : ''}
+                                </div>
+                                <div class="w-full h-14 bg-black/55 rounded-xl border border-white/10 mb-2 flex items-center justify-center overflow-hidden">
+                                    <canvas id="preview-canvas-${w.key}" width="210" height="54"></canvas>
+                                </div>
+                                <p class="text-[11px] text-gray-400 mb-2.5">${w.desc}</p>
+                            </div>
+                            <div class="pt-2 border-t border-white/10 flex items-center justify-between text-xs">
+                                <div class="text-gray-300 font-bold">
+                                    威力 <span class="text-yellow-400">${w.damage}${w.pellets > 1 ? 'x' + w.pellets : ''}</span> • 射速 <span class="text-orange-400">${Math.round(1000 / w.fireRate)}/s</span>
+                                </div>
+                                ${actionHtml}
+                            </div>
+                        </div>
+                    `;
+                }).join('');
+            }
+
+            // 渲染職業卡片
+            const classGrid = document.getElementById('classSelectGrid');
+            if (classGrid) {
+                classGrid.innerHTML = Object.values(CLASSES).map(c => {
+                    const isOwned = ownedClasses.has(c.key);
+                    const isSelected = currentClassKey === c.key;
+                    let btnHtml = '';
+                    if (isSelected) {
+                        btnHtml = `<span class="text-xs font-black text-yellow-400">✔ 出戰職業</span>`;
+                    } else if (isOwned) {
+                        btnHtml = `<button onclick="selectClass('${c.key}')" class="px-3 py-1 rounded-lg text-xs font-black bg-emerald-600 hover:bg-emerald-500 text-white cursor-pointer">選擇職業</button>`;
+                    } else {
+                        const canBuy = broilerCoins >= c.broilerCoinCost;
+                        btnHtml = `<button onclick="unlockClass('${c.key}')" class="px-3 py-1 rounded-lg text-xs font-black ${canBuy ? 'bg-purple-600 hover:bg-purple-500 text-white cursor-pointer' : 'bg-gray-700 text-gray-400 cursor-not-allowed'}">🐔 ${c.broilerCoinCost} 解鎖</button>`;
+                    }
+                    return `
+                        <div class="tactical-card ${isSelected ? 'selected' : ''} rounded-2xl p-4 flex flex-col justify-between">
+                            <div>
+                                <div class="flex justify-between items-center mb-1.5">
+                                    <span class="font-black text-base text-white">${c.badge}</span>
+                                    <span class="text-xs font-bold text-emerald-400">HP ${c.maxHp}</span>
+                                </div>
+                                <p class="text-xs text-gray-300 mb-3">${c.desc}</p>
+                            </div>
+                            <div class="flex justify-between items-center pt-2 border-t border-white/10">
+                                <span class="text-[11px] text-gray-400">${c.broilerCoinCost > 0 ? '高階肉雞幣職業' : '基礎作戰職業'}</span>
+                                ${btnHtml}
+                            </div>
+                        </div>
+                    `;
+                }).join('');
+            }
+
+            // 渲染地圖卡片
+            const mapGrid = document.getElementById('mapSelectGrid');
+            if (mapGrid) {
+                mapGrid.innerHTML = Object.values(MAPS).map(m => {
+                    const isSelected = currentMapKey === m.key;
+                    return `
+                        <div onclick="selectMap('${m.key}')" class="tactical-card ${isSelected ? 'selected' : ''} rounded-2xl p-4 cursor-pointer">
+                            <div class="flex justify-between items-center mb-1.5">
+                                <span class="font-black text-base text-white">${m.badge}</span>
+                                ${isSelected ? '<span class="text-xs font-black text-yellow-400">✔ 當前地圖</span>' : ''}
+                            </div>
+                            <p class="text-xs text-gray-300 mb-2">${m.desc}</p>
+                            <div class="text-[11px] font-bold text-amber-300">🚪 建築防線：${m.buildingName}</div>
+                        </div>
+                    `;
+                }).join('');
+            }
+
+            // 渲染天氣卡片
+            const weatherGrid = document.getElementById('weatherSelectGrid');
+            if (weatherGrid) {
+                weatherGrid.innerHTML = Object.values(WEATHERS).map(wt => {
+                    const isSelected = currentWeatherKey === wt.key;
+                    return `
+                        <div onclick="selectWeather('${wt.key}')" class="tactical-card ${isSelected ? 'selected' : ''} rounded-2xl p-4 cursor-pointer">
+                            <div class="flex justify-between items-center mb-1">
+                                <span class="font-black text-sm text-white">${wt.name}</span>
+                                ${isSelected ? '<span class="text-xs font-black text-yellow-400">✔</span>' : ''}
+                            </div>
+                            <p class="text-xs text-gray-300">${wt.desc}</p>
+                        </div>
+                    `;
+                }).join('');
+            }
+
+            // 渲染塗裝庫
+            const skinGrid = document.getElementById('skinInventoryGrid');
+            if (skinGrid) {
+                skinGrid.innerHTML = Object.values(SKINS).map(s => {
+                    const isOwned = ownedSkins.has(s.key);
+                    const isEquipped = equippedSkinKey === s.key;
+                    return `
+                        <div class="tactical-card ${isEquipped ? 'selected' : ''} ${!isOwned ? 'opacity-50' : ''} rounded-2xl p-4 flex flex-col justify-between">
+                            <div>
+                                <div class="flex justify-between items-center mb-1">
+                                    <span class="font-black text-sm text-white">${s.name}</span>
+                                    <span class="text-xs font-black px-2 py-0.5 rounded bg-black/50" style="color:${s.rarityColor}">${s.rarity}</span>
+                                </div>
+                                <p class="text-xs text-gray-300 mb-3">${s.desc}</p>
+                            </div>
+                            <div class="flex justify-between items-center pt-2 border-t border-white/10">
+                                <span class="text-xs font-bold text-yellow-400">傷害加成 +${Math.round(s.dmgBonus * 100)}%</span>
+                                ${isEquipped ? '<span class="text-xs font-black text-yellow-400">✔ 已套用</span>' :
+                                  (isOwned ? `<button onclick="equipSkin('${s.key}')" class="px-3 py-1 rounded-lg text-xs font-black bg-purple-600 hover:bg-purple-500 text-white cursor-pointer">套用塗裝</button>` :
+                                  '<span class="text-xs text-gray-500">🔒 軍需箱獲取</span>')}
+                            </div>
+                        </div>
+                    `;
+                }).join('');
+            }
+        }
+
+        function renderArmorUI() {
+            const curArmor = ARMORS[currentArmorKey] || ARMORS.none;
+            const badge = document.getElementById('currentArmorBadge');
+            if (badge) badge.innerText = `${curArmor.name} (護盾 ${curArmor.maxShield})`;
+
+            const grid = document.getElementById('armorShopGrid');
+            if (!grid) return;
+            grid.innerHTML = Object.values(ARMORS).map(a => {
+                const isOwned = ownedArmors.has(a.key);
+                const isEquipped = currentArmorKey === a.key;
+                let btnHtml = '';
+                if (isEquipped) {
+                    btnHtml = `<span class="px-3 py-1.5 rounded-lg text-xs font-black bg-blue-500 text-white">✔ 穿戴中</span>`;
+                } else if (isOwned) {
+                    btnHtml = `<button onclick="equipArmor('${a.key}')" class="px-3 py-1.5 rounded-lg text-xs font-black bg-emerald-600 hover:bg-emerald-500 text-white cursor-pointer">穿戴護甲</button>`;
+                } else {
+                    const canBuy = coins >= a.price;
+                    btnHtml = `<button onclick="buyArmor('${a.key}')" class="px-3 py-1.5 rounded-lg text-xs font-black ${canBuy ? 'bg-blue-600 hover:bg-blue-500 text-white cursor-pointer' : 'bg-gray-700 text-gray-400 cursor-not-allowed'}">🪙 ${a.price} 購買</button>`;
+                }
+                return `
+                    <div class="tactical-card ${isEquipped ? 'selected' : ''} rounded-2xl p-4 flex flex-col justify-between">
+                        <div>
+                            <div class="flex justify-between items-center mb-1.5">
+                                <span class="font-black text-base" style="color:${a.color}">${a.name}</span>
+                                <span class="text-xs font-black text-blue-300">護盾 +${a.maxShield} / 減傷 ${Math.round(a.dmgReduce * 100)}%</span>
+                            </div>
+                            <p class="text-xs text-gray-300 mb-3">${a.desc}</p>
+                        </div>
+                        <div class="flex justify-end pt-2 border-t border-white/10">
+                            ${btnHtml}
+                        </div>
+                    </div>
+                `;
+            }).join('');
+        }
+
+        function renderGunsmithUI() {
+            const select = document.getElementById('gunsmithWeaponSelect');
+            if (!select) return;
+            if (!ownedWeapons.has(gunsmithSelectedWeapon)) gunsmithSelectedWeapon = currentWeaponKey;
+
+            select.innerHTML = Array.from(ownedWeapons).map(k => {
+                const w = WEAPONS[k];
+                return `<option value="${k}" ${k === gunsmithSelectedWeapon ? 'selected' : ''}>${w.name}</option>`;
+            }).join('');
+
+            const w = WEAPONS[gunsmithSelectedWeapon];
+            const mods = getWeaponModState(gunsmithSelectedWeapon);
+            const wb = document.getElementById('gunsmithWorkbench');
+            if (!wb || !w) return;
+
+            const modDefs = [
+                { key: 'scope', name: '🔭 戰術光學瞄具', desc: '提升暴擊率 +6% / 級，第一人稱裝配戰術瞄具', baseCost: 150 },
+                { key: 'muzzle', name: '🔥 制退消焰槍口', desc: '提升射速 +8% / 級，裝配重型消音制退器', baseCost: 180 },
+                { key: 'barrel', name: '🔩 精密重型槍管', desc: '提升基礎傷害 +15% / 級，強化貫穿力', baseCost: 220 },
+                { key: 'mag', name: '🔋 超頻擴容彈匣', desc: '每 2 級額外增加 +1 發齊射彈頭！', baseCost: 260 }
+            ];
+
+            wb.innerHTML = `
+                <div class="lg:col-span-5 tactical-card rounded-2xl p-5 flex flex-col justify-between">
+                    <div>
+                        <div class="text-xs font-black text-cyan-400 mb-1">當前改裝武器</div>
+                        <div class="text-xl font-black text-white mb-2">${w.name}</div>
+                        <div class="w-full h-24 bg-black/60 rounded-xl border border-white/10 mb-3 flex items-center justify-center">
+                            <canvas id="gunsmithPreviewCanvas" width="280" height="80"></canvas>
+                        </div>
+                        <p class="text-xs text-gray-300 mb-4">${w.desc}</p>
+                    </div>
+                    <div class="bg-black/50 rounded-xl p-3 border border-white/10 text-xs space-y-1">
+                        <div class="flex justify-between"><span class="text-gray-400">改裝後單發威力：</span><span class="font-black text-yellow-400">${Math.round(w.damage * (1 + mods.barrel * 0.15))}</span></div>
+                        <div class="flex justify-between"><span class="text-gray-400">改裝後齊射彈頭：</span><span class="font-black text-orange-400">${w.pellets + Math.floor(mods.mag / 2)} 發</span></div>
+                        <div class="flex justify-between"><span class="text-gray-400">額外暴擊加成：</span><span class="font-black text-cyan-400">+${mods.scope * 6}%</span></div>
+                    </div>
+                </div>
+                <div class="lg:col-span-7 grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+                    ${modDefs.map(m => {
+                        const lv = mods[m.key] || 0;
+                        const maxLv = 5;
+                        const cost = m.baseCost * (lv + 1);
+                        const canUpgrade = lv < maxLv && coins >= cost;
+                        return `
+                            <div class="tactical-card rounded-2xl p-4 flex flex-col justify-between">
+                                <div>
+                                    <div class="flex justify-between items-center mb-1">
+                                        <span class="font-black text-sm text-white">${m.name}</span>
+                                        <span class="text-xs font-black text-cyan-300">Lv.${lv} / ${maxLv}</span>
+                                    </div>
+                                    <p class="text-xs text-gray-400 mb-3">${m.desc}</p>
+                                </div>
+                                ${lv >= maxLv ?
+                                    `<span class="w-full py-2 text-center rounded-xl text-xs font-black bg-emerald-950 text-emerald-300 border border-emerald-500/40">✔ 已達最高改裝等級</span>` :
+                                    `<button onclick="upgradeWeaponMod('${w.key}', '${m.key}', ${cost})" class="w-full py-2 rounded-xl text-xs font-black ${canUpgrade ? 'bg-cyan-600 hover:bg-cyan-500 text-white cursor-pointer' : 'bg-gray-700 text-gray-400 cursor-not-allowed'}">🪙 ${cost} 升級配件</button>`
+                                }
+                            </div>
+                        `;
+                    }).join('')}
+                </div>
+            `;
+
+            const gc = document.getElementById('gunsmithPreviewCanvas');
+            if (gc) drawWeaponSilhouette(gc.getContext('2d'), w, gc.width, gc.height);
+        }
+
+        window.selectGunsmithWeapon = function(wKey) {
+            gunsmithSelectedWeapon = wKey;
+            renderGunsmithUI();
+        };
+
+        window.upgradeWeaponMod = function(wKey, modKey, cost) {
+            const mods = getWeaponModState(wKey);
+            if ((mods[modKey] || 0) >= 5 || coins < cost) return;
+            coins -= cost;
+            mods[modKey] = (mods[modKey] || 0) + 1;
+            playAchievementSound();
+            saveGameProgress();
+            updateAllCurrencyDisplays();
+            renderGunsmithUI();
+            renderMenuUI();
+            renderShopWeaponPreviews();
+        };
+
+        function renderAchievementsUI() {
+            const grid = document.getElementById('achievementsGrid');
+            if (!grid) return;
+            grid.innerHTML = ACHIEVEMENTS.map(ach => {
+                const cur = getStatValue(ach.statKey);
+                const pct = Math.min(100, Math.round((cur / ach.target) * 100));
+                const isDone = cur >= ach.target;
+                const isClaimed = claimedAchievements.has(ach.id);
+
+                let btnHtml = '';
+                if (isClaimed) {
+                    btnHtml = `<span class="px-3 py-1.5 rounded-xl text-xs font-black bg-gray-800 text-emerald-400 border border-emerald-500/40">✔ 已領取獎勵</span>`;
+                } else if (isDone) {
+                    btnHtml = `<button onclick="claimAchievement('${ach.id}')" class="px-3 py-1.5 rounded-xl text-xs font-black bg-gradient-to-r from-yellow-400 to-orange-500 text-black hover:brightness-110 shadow cursor-pointer animate-pulse">🎁 領取獎勵</button>`;
+                } else {
+                    btnHtml = `<span class="px-3 py-1.5 rounded-xl text-xs font-bold bg-gray-800/80 text-gray-400">進行中 (${cur}/${ach.target})</span>`;
+                }
+
+                return `
+                    <div class="tactical-card ${isDone && !isClaimed ? 'selected' : ''} rounded-2xl p-4 flex flex-col justify-between">
+                        <div>
+                            <div class="flex justify-between items-center mb-1">
+                                <span class="font-black text-base text-white">${ach.icon} ${ach.title}</span>
+                                <span class="text-xs font-black text-yellow-400">+${ach.rewardCoins}🪙 / +${ach.rewardBroiler}🐔</span>
+                            </div>
+                            <p class="text-xs text-gray-300 mb-3">${ach.desc}</p>
+                            <div class="w-full h-2 bg-gray-900 rounded-full overflow-hidden mb-3">
+                                <div class="h-full bg-gradient-to-r from-yellow-500 to-emerald-400" style="width:${pct}%"></div>
+                            </div>
+                        </div>
+                        <div class="flex justify-between items-center">
+                            <span class="text-xs text-gray-400 font-bold">進度：${Math.min(cur, ach.target)} / ${ach.target}</span>
+                            ${btnHtml}
+                        </div>
+                    </div>
+                `;
+            }).join('');
+        }
+
+        function renderSaveUI() {
+            const summary = document.getElementById('saveSummaryPanel');
+            if (!summary) return;
+            summary.innerHTML = `
+                <div class="tactical-card rounded-2xl p-3.5 text-center">
+                    <div class="text-xs text-gray-400 font-bold">已解鎖現代槍械</div>
+                    <div class="font-military text-2xl text-yellow-400">${ownedWeapons.size} / 50</div>
+                </div>
+                <div class="tactical-card rounded-2xl p-3.5 text-center">
+                    <div class="text-xs text-gray-400 font-bold">生涯累計擊殺</div>
+                    <div class="font-military text-2xl text-orange-400">${careerStats.totalKills}</div>
+                </div>
+                <div class="tactical-card rounded-2xl p-3.5 text-center">
+                    <div class="text-xs text-gray-400 font-bold">生涯最高連擊</div>
+                    <div class="font-military text-2xl text-red-400">${careerStats.maxComboEver}</div>
+                </div>
+                <div class="tactical-card rounded-2xl p-3.5 text-center">
+                    <div class="text-xs text-gray-400 font-bold">已解鎖塗裝數</div>
+                    <div class="font-military text-2xl text-purple-400">${ownedSkins.size} / ${Object.keys(SKINS).length}</div>
+                </div>
+            `;
+        }
+
+        // 軍火商店、裝甲、職業、塗裝與地圖互動函式
+        window.buyWeapon = function(key) {
+            const w = WEAPONS[key];
+            if (!w || ownedWeapons.has(key) || coins < w.price) return;
+            coins -= w.price;
+            ownedWeapons.add(key);
+            currentWeaponKey = key;
+            gunsmithSelectedWeapon = key;
+            playHitSound(true);
+            saveGameProgress();
+            checkAchievementsProgress();
+            renderMenuUI();
+            renderShopWeaponPreviews();
+            renderWeaponBar();
+        };
+
+        window.equipWeapon = function(key) {
+            if (!ownedWeapons.has(key)) return;
+            currentWeaponKey = key;
+            gunsmithSelectedWeapon = key;
+            playHitSound(false);
+            saveGameProgress();
+            renderMenuUI();
+            renderShopWeaponPreviews();
+            renderWeaponBar();
+        };
+
+        window.buyArmor = function(key) {
+            const a = ARMORS[key];
+            if (!a || ownedArmors.has(key) || coins < a.price) return;
+            coins -= a.price;
+            ownedArmors.add(key);
+            currentArmorKey = key;
+            playerMaxShield = a.maxShield;
+            playerShield = a.maxShield;
+            playAchievementSound();
+            saveGameProgress();
+            updateAllCurrencyDisplays();
+            renderArmorUI();
+        };
+
+        window.equipArmor = function(key) {
+            if (!ownedArmors.has(key)) return;
+            currentArmorKey = key;
+            const a = ARMORS[key];
+            playerMaxShield = a.maxShield;
+            playerShield = a.maxShield;
+            playHitSound(false);
+            saveGameProgress();
+            renderArmorUI();
+        };
+
+        window.selectClass = function(key) {
+            if (!ownedClasses.has(key)) return;
+            currentClassKey = key;
+            saveGameProgress();
+            renderMenuUI();
+            renderShopWeaponPreviews();
+        };
+
+        window.unlockClass = function(key) {
+            const c = CLASSES[key];
+            if (!c || ownedClasses.has(key) || broilerCoins < c.broilerCoinCost) return;
+            broilerCoins -= c.broilerCoinCost;
+            ownedClasses.add(key);
+            currentClassKey = key;
+            playAchievementSound();
+            saveGameProgress();
+            renderMenuUI();
+            renderShopWeaponPreviews();
+        };
+
+        window.selectMap = function(key) {
+            if (!MAPS[key]) return;
+            currentMapKey = key;
+            saveGameProgress();
+            renderMenuUI();
+            renderShopWeaponPreviews();
+        };
+
+        window.selectWeather = function(key) {
+            if (!WEATHERS[key]) return;
+            currentWeatherKey = key;
+            initWeatherParticles();
+            saveGameProgress();
+            renderMenuUI();
+            renderShopWeaponPreviews();
+        };
+
+        window.equipSkin = function(key) {
+            if (!ownedSkins.has(key)) return;
+            equippedSkinKey = key;
+            playHitSound(true);
+            saveGameProgress();
+            renderMenuUI();
+            renderShopWeaponPreviews();
+        };
+
+        window.openSkinCrate = function(crateType) {
+            const cost = crateType === 'royal' ? 60 : 25;
+            if (broilerCoins < cost) {
+                showToastMessage('⚠️ 肉雞幣不足！擊殺肉雞敵人或完成成就可獲得更多肉雞幣。');
+                return;
+            }
+            broilerCoins -= cost;
+            careerStats.cratesOpened++;
+            saveGameProgress();
+            updateAllCurrencyDisplays();
+
+            const box = document.getElementById('crateAnimationBox');
+            const emoji = document.getElementById('crateEmoji');
+            const status = document.getElementById('crateStatusText');
+            const resPanel = document.getElementById('crateResultPanel');
+
+            box.classList.remove('hidden');
+            emoji.classList.add('crate-shaking');
+            status.innerText = '正在破解軍需箱密碼鎖...';
+            resPanel.classList.add('hidden');
+
+            setTimeout(() => {
+                emoji.classList.remove('crate-shaking');
+                const roll = Math.random();
+                let pickedKey = 'camo';
+                if (crateType === 'royal') {
+                    if (roll < 0.28) pickedKey = 'voidNebula';
+                    else if (roll < 0.58) pickedKey = 'goldDragon';
+                    else if (roll < 0.82) pickedKey = 'lava';
+                    else pickedKey = 'cyber';
+                } else {
+                    if (roll < 0.08) pickedKey = 'goldDragon';
+                    else if (roll < 0.28) pickedKey = 'cyber';
+                    else if (roll < 0.62) pickedKey = 'arctic';
+                    else pickedKey = 'camo';
+                }
+
+                const skin = SKINS[pickedKey];
+                const isDup = ownedSkins.has(pickedKey);
+                if (!isDup) {
+                    ownedSkins.add(pickedKey);
+                    equippedSkinKey = pickedKey;
+                } else {
+                    coins += 350;
+                }
+
+                playAchievementSound();
+                saveGameProgress();
+                updateAllCurrencyDisplays();
+                renderMenuUI();
+                renderShopWeaponPreviews();
+
+                status.innerText = `🎉 恭喜獲得【${skin.name}】！`;
+                resPanel.classList.remove('hidden');
+                resPanel.innerHTML = `
+                    <div class="text-sm font-black mb-2" style="color:${skin.rarityColor}">品階：${skin.rarity} • ${skin.desc}</div>
+                    ${isDup ? '<div class="text-xs text-yellow-300">已擁有此塗裝，自動轉換為 +350 猛攻代幣！</div>' : '<div class="text-xs text-emerald-300">已自動套用至所有現代槍械模型！</div>'}
+                `;
+            }, 700);
+        };
+
+        function renderWeaponBar() {
+            const bar = document.getElementById('equippedWeaponBar');
+            if (!bar) return;
+            const list = Array.from(ownedWeapons).slice(-8); // 顯示最近解鎖與常用武器方便快速切換
+            if (!list.includes(currentWeaponKey)) list.unshift(currentWeaponKey);
+
+            bar.innerHTML = list.map(key => {
+                const w = WEAPONS[key];
+                const active = key === currentWeaponKey ? 'active' : '';
+                return `
+                    <button onclick="switchBattleWeapon('${key}')" class="weapon-btn ${active} bg-gray-900/90 border border-gray-600 text-white px-2.5 py-1.5 rounded-xl text-xs font-black cursor-pointer">
+                        ${w.name.split(' ')[0]}
+                    </button>
+                `;
+            }).join('') + `
+                <button onclick="toggleMuteBattle()" id="muteBattleBtn" class="weapon-btn bg-gray-900/90 border border-gray-600 text-gray-300 px-2.5 py-1.5 rounded-xl text-xs font-bold cursor-pointer">
+                    ${isMuted ? '🔇 靜音' : '🔊 音效'}
+                </button>
+            `;
+        }
+
+        window.switchBattleWeapon = function(key) {
+            if (!ownedWeapons.has(key)) return;
+            currentWeaponKey = key;
+            isScoped = false;
+            isReloading = false;
+            maxAmmo = getWeaponMaxAmmo(key);
+            currentAmmo = maxAmmo;
+            updateAmmoHUD();
+            updateScopeButtonVisibility();
+            renderWeaponBar();
+        };
+
+        window.toggleMuteBattle = function() {
+            isMuted = !isMuted;
+            renderWeaponBar();
+        };
+
+        // ==========================================
+        // 戰場進入、訓練靶場、陣亡結算與 HUD 更新
+        // ==========================================
+        function openMainMenu() {
+            gameState = 'MENU';
+            isRangeMode = false;
+            isFiring = false;
+            isReloading = false;
+            document.getElementById('startOverlay')?.classList.add('hidden');
+            document.getElementById('hudTop')?.classList.add('hidden');
+            document.getElementById('hudBottom')?.classList.add('hidden');
+            document.getElementById('deathOverlay')?.classList.add('hidden');
+            document.getElementById('mainMenuOverlay')?.classList.remove('hidden');
+            renderMenuUI();
+            renderShopWeaponPreviews();
+        }
+
+        function initRangeTargets() {
+            rangeTargets = [
+                { name: '近距高速移動靶', xRatio: 0.25, z: 0.82, dir: 1, speed: 0.008, hp: 500, maxHp: 500, rScale: 1.0, hitFlash: 0, isArmor: false },
+                { name: '中距防爆重裝靶', xRatio: 0.50, z: 0.56, dir: -1, speed: 0.004, hp: 1200, maxHp: 1200, rScale: 1.15, hitFlash: 0, isArmor: true },
+                { name: '遠距精準爆頭靶', xRatio: 0.75, z: 0.34, dir: 1, speed: 0.0025, hp: 800, maxHp: 800, rScale: 1.05, hitFlash: 0, isArmor: false }
+            ];
+        }
+
+        window.startRangeMode = function() {
+            initAudio();
+            gameState = 'PLAYING';
+            isRangeMode = true;
+            isInsideBuilding = false;
+            isScoped = false;
+            isReloading = false;
+            playerXOffset = 0;
+            playerZOffset = 0;
+            isSliding = false;
+            slideTimer = 0;
+
+            totalDamage = 0;
+            combo = 0;
+            rangeStartTime = Date.now();
+            rangeShotsFired = 0;
+            rangeHeadshots = 0;
+            enemyProjectiles = [];
+            initRangeTargets();
+
+            const cls = CLASSES[currentClassKey];
+            playerMaxHp = cls.maxHp;
+            playerHp = cls.maxHp;
+            playerMaxShield = 999;
+            playerShield = 999;
+
+            document.getElementById('startOverlay')?.classList.add('hidden');
+            document.getElementById('mainMenuOverlay')?.classList.add('hidden');
+            document.getElementById('deathOverlay')?.classList.add('hidden');
+            document.getElementById('hudTop')?.classList.remove('hidden');
+            document.getElementById('hudBottom')?.classList.remove('hidden');
+
+            document.getElementById('hudClassBadge').innerText = '🎯 實彈訓練靶場 (無敵)';
+            document.getElementById('hudMapBadge').innerText = '🎯 戰術測距靶場';
+            document.getElementById('totalDamageText').innerText = '0';
+            document.getElementById('comboText').innerText = '0 HITS';
+
+            initWeatherParticles();
+            updateHudBars();
+            updateAmmoHUD();
+            updateScopeButtonVisibility();
+            renderWeaponBar();
+        };
+
+        function startBattle() {
+            initAudio();
+            gameState = 'PLAYING';
+            isRangeMode = false;
+            isInsideBuilding = false;
+            isScoped = false;
+            isReloading = false;
+            playerXOffset = 0;
+            playerZOffset = 0;
+            isSliding = false;
+            slideTimer = 0;
+
+            maxAmmo = getWeaponMaxAmmo(currentWeaponKey);
+            currentAmmo = maxAmmo;
+
+            const cls = CLASSES[currentClassKey];
+            const arm = ARMORS[currentArmorKey] || ARMORS.none;
+            playerMaxHp = cls.maxHp;
+            playerHp = cls.maxHp;
+            playerMaxShield = arm.maxShield;
+            playerShield = arm.maxShield;
+
+            sessionKills = 0;
+            sessionMaxCombo = 0;
+            sessionDamage = 0;
+            sessionCoinsEarned = 0;
+            sessionBroilerEarned = 0;
+            enemyProjectiles = [];
+
+            document.getElementById('startOverlay')?.classList.add('hidden');
+            document.getElementById('mainMenuOverlay')?.classList.add('hidden');
+            document.getElementById('deathOverlay')?.classList.add('hidden');
+            document.getElementById('hudTop')?.classList.remove('hidden');
+            document.getElementById('hudBottom')?.classList.remove('hidden');
+
+            document.getElementById('hudClassBadge').innerText = cls.badge;
+            document.getElementById('hudMapBadge').innerText = MAPS[currentMapKey].badge;
+
+            initWeatherParticles();
+            updateHudBars();
+            updateAmmoHUD();
+            updateScopeButtonVisibility();
+            renderWeaponBar();
+
+            if (enemies.length === 0) {
+                for (let i = 0; i < 6; i++) spawnEnemy();
+            }
+        }
+
+        window.respawnInBattle = function() {
+            startBattle();
+        };
+
+        function triggerPlayerDeath() {
+            gameState = 'DEAD';
+            isFiring = false;
+            playChickenScream();
+            saveGameProgress();
+
+            for (let i = 0; i < 45; i++) {
+                sparks.push({
+                    x: width * 0.5,
+                    y: height * 0.5,
+                    vx: (Math.random() - 0.5) * 26,
+                    vy: (Math.random() - 0.5) * 26,
+                    life: 1.5,
+                    color: i % 2 === 0 ? '#ef4444' : '#facc15'
+                });
+            }
+
+            document.getElementById('deathStatKills').innerText = sessionKills;
+            document.getElementById('deathStatMaxCombo').innerText = sessionMaxCombo + ' HITS';
+            document.getElementById('deathStatDamage').innerText = Math.floor(sessionDamage).toLocaleString();
+            document.getElementById('deathStatEarned').innerText = `+${sessionCoinsEarned} 🪙 / +${sessionBroilerEarned} 🐔`;
+            document.getElementById('deathOverlay')?.classList.remove('hidden');
+        }
+
+        function updateHudBars() {
+            const hpPct = Math.max(0, Math.min(100, (playerHp / playerMaxHp) * 100));
+            document.getElementById('hudHpBar').style.width = hpPct + '%';
+            document.getElementById('hudHpText').innerText = `${Math.ceil(playerHp)} / ${playerMaxHp}`;
+
+            const arm = ARMORS[currentArmorKey] || ARMORS.none;
+            document.getElementById('hudArmorName').innerText = `🛡️ ${arm.name}`;
+            const shPct = playerMaxShield > 0 ? Math.max(0, Math.min(100, (playerShield / playerMaxShield) * 100)) : 0;
+            document.getElementById('hudArmorBar').style.width = shPct + '%';
+            document.getElementById('hudArmorText').innerText = `${Math.ceil(playerShield)} / ${playerMaxShield}`;
+
+            const locBadge = document.getElementById('hudLocationBadge');
+            const bBtn = document.getElementById('toggleBuildingBtn');
+            if (isInsideBuilding) {
+                locBadge.innerText = `🏢 ${MAPS[currentMapKey].buildingName}`;
+                locBadge.className = 'text-xs font-black text-cyan-300';
+                bBtn.innerText = '🏞️ 撤出建築物 (E)';
+            } else {
+                locBadge.innerText = '🏞️ 室外前線戰場';
+                locBadge.className = 'text-xs font-black text-amber-300';
+                bBtn.innerText = '🚪 進入建築物 (E)';
+            }
+        }
+
+        document.getElementById('enterMenuBtn').addEventListener('click', () => {
+            initAudio();
+            openMainMenu();
+        });
+        document.getElementById('deployBattleBtn').addEventListener('click', startBattle);
+        document.getElementById('openMenuBtn').addEventListener('click', openMainMenu);
+
+        // ==========================================
+        // 敵人種類、武裝肉雞軍團擴編 (9大兵種 + 7隻同屏進攻)
+        // ==========================================
+        const ENEMY_TYPES = {
+            grunt: { name: '重裝肉雞兵', gunName: 'AKM 步槍', hp: 165, speed: 0.0021, scaleMult: 1.0, reward: 22, broilerChance: 0.14, color: '#ffffff', comb: '#ef4444', hasShield: false, canShoot: true, fireCooldown: 2.8, bulletDmg: 7, meleeDmg: 12 },
+            rusher_chicken: { name: '閃電突襲雞', gunName: '雙持微衝', hp: 125, speed: 0.0033, scaleMult: 0.92, reward: 28, broilerChance: 0.18, color: '#fde047', comb: '#06b6d4', hasShield: false, canShoot: true, fireCooldown: 2.0, bulletDmg: 5, meleeDmg: 10 },
+            bomber_chicken: { name: '自爆榴彈雞', gunName: '高爆烈焰彈', hp: 110, speed: 0.0031, scaleMult: 0.96, reward: 35, broilerChance: 0.22, color: '#fca5a5', comb: '#f97316', hasShield: false, canShoot: false, isBomber: true, fireCooldown: 99, bulletDmg: 0, meleeDmg: 24 },
+            shield: { name: '防爆盾牌雞', gunName: 'UMP-45 微衝', hp: 310, speed: 0.0016, scaleMult: 1.15, reward: 42, broilerChance: 0.25, color: '#e2e8f0', comb: '#3b82f6', hasShield: true, canShoot: true, fireCooldown: 3.3, bulletDmg: 8, meleeDmg: 14 },
+            jetpack: { name: '噴射飛行雞', gunName: '雙持微衝', hp: 135, speed: 0.0026, scaleMult: 0.9, reward: 34, broilerChance: 0.22, color: '#fef08a', comb: '#f97316', hasShield: false, canShoot: true, fireCooldown: 2.4, bulletDmg: 6, meleeDmg: 10 },
+            sniper_chicken: { name: '狙擊暗殺雞', gunName: 'SVD 狙擊步槍', hp: 150, speed: 0.0012, scaleMult: 0.98, reward: 48, broilerChance: 0.28, color: '#cbd5e1', comb: '#a855f7', hasShield: false, canShoot: true, isSniper: true, fireCooldown: 3.6, bulletDmg: 12, meleeDmg: 10 },
+            medic_chicken: { name: '戰地醫療雞', gunName: 'MP5 衝鋒槍', hp: 210, speed: 0.0017, scaleMult: 1.05, reward: 52, broilerChance: 0.30, color: '#bbf7d0', comb: '#10b981', hasShield: false, canShoot: true, isMedic: true, fireCooldown: 2.9, bulletDmg: 6, meleeDmg: 11 },
+            boss: { name: '巨無霸裝甲雞王', gunName: 'PKM 重機槍', hp: 820, speed: 0.0011, scaleMult: 1.65, reward: 135, broilerChance: 0.65, color: '#fed7aa', comb: '#dc2626', hasShield: false, canShoot: true, fireCooldown: 1.9, bulletDmg: 13, meleeDmg: 22 },
+            mech_boss: { name: '賽博機甲雞王', gunName: '雙肩電漿砲', hp: 1150, speed: 0.0010, scaleMult: 1.80, reward: 210, broilerChance: 0.85, color: '#c4b5fd', comb: '#22d3ee', hasShield: true, canShoot: true, isMechBoss: true, fireCooldown: 1.7, bulletDmg: 15, meleeDmg: 26 }
+        };
+
+        function spawnEnemy() {
+            const roll = Math.random();
+            let typeKey = 'grunt';
+            if (roll > 0.93) typeKey = 'mech_boss';
+            else if (roll > 0.84) typeKey = 'boss';
+            else if (roll > 0.72) typeKey = 'medic_chicken';
+            else if (roll > 0.60) typeKey = 'sniper_chicken';
+            else if (roll > 0.48) typeKey = 'bomber_chicken';
+            else if (roll > 0.36) typeKey = 'shield';
+            else if (roll > 0.24) typeKey = 'jetpack';
+            else if (roll > 0.12) typeKey = 'rusher_chicken';
+
+            const def = ENEMY_TYPES[typeKey];
+            enemies.push({
+                typeKey,
+                def,
+                laneX: (Math.random() - 0.5) * 1.55,
+                z: 0.06 + Math.random() * 0.16,
+                hp: def.hp,
+                maxHp: def.hp,
+                hitFlash: 0,
+                wobble: Math.random() * Math.PI * 2,
+                flyPhase: Math.random() * Math.PI * 2,
+                shootTimer: 1.1 + Math.random() * def.fireCooldown,
+                healTimer: 2.0
+            });
+        }
+
+        function getEnemyScreenBounds(e) {
+            const horizonY = height * 0.42;
+            const groundY = height * 0.90;
+            const effectiveZ = Math.min(1.18, e.z + playerZOffset * 0.18);
+            const perspective = Math.pow(effectiveZ, 1.35);
+
+            const camShift = playerXOffset * (width * 0.28) * (0.35 + perspective * 0.85);
+            const screenX = width * 0.5 + e.laneX * (width * 0.44) * (0.25 + perspective * 0.95) - camShift;
+            let screenY = horizonY + (groundY - horizonY) * perspective;
+
+            if (e.typeKey === 'jetpack') {
+                screenY -= (65 + Math.sin(e.flyPhase) * 25) * (0.3 + perspective);
+            }
+
+            const baseRadius = Math.min(width, height) * 0.14 * (0.22 + perspective * 1.15) * e.def.scaleMult;
+            return { x: screenX, y: screenY, r: baseRadius, perspective };
+        }
+
+        function drawFPSBackground() {
+            const map = MAPS[currentMapKey];
+            const horizonY = height * 0.42;
+            const camShift = playerXOffset * (width * 0.22);
+
+            if (isRangeMode) {
+                // 戰術訓練靶場專屬背景
+                const skyGrad = ctx.createLinearGradient(0, 0, 0, horizonY);
+                skyGrad.addColorStop(0, '#06111c');
+                skyGrad.addColorStop(1, '#0f2942');
+                ctx.fillStyle = skyGrad;
+                ctx.fillRect(0, 0, width, horizonY);
+
+                // 靶場測距牌與電子看板
+                ctx.fillStyle = 'rgba(15, 23, 42, 0.85)';
+                ctx.strokeStyle = '#22d3ee';
+                ctx.lineWidth = 2;
+                ctx.beginPath();
+                ctx.roundRect(width * 0.5 - 175 - camShift * 0.3, horizonY - 95, 350, 68, 12);
+                ctx.fill();
+                ctx.stroke();
+
+                const elapsedSec = Math.max(1, (Date.now() - rangeStartTime) / 1000);
+                const dps = Math.round(totalDamage / elapsedSec);
+                ctx.fillStyle = '#22d3ee';
+                ctx.font = 'bold 14px "Noto Sans TC"';
+                ctx.textAlign = 'center';
+                ctx.fillText('🎯 TACTICAL FIRING RANGE // 無限彈藥測傷區', width * 0.5 - camShift * 0.3, horizonY - 68);
+                ctx.fillStyle = '#facc15';
+                ctx.font = '900 18px "Noto Sans TC"';
+                ctx.fillText(`即時秒傷 DPS: ${dps.toLocaleString()}  |  爆頭次數: ${rangeHeadshots}`, width * 0.5 - camShift * 0.3, horizonY - 40);
+
+                const floorGrad = ctx.createLinearGradient(0, horizonY, 0, height);
+                floorGrad.addColorStop(0, '#132030');
+                floorGrad.addColorStop(1, '#070d14');
+                ctx.fillStyle = floorGrad;
+                ctx.fillRect(0, horizonY, width, height - horizonY);
+            } else if (isInsideBuilding) {
+                // 3D 立體室內防禦建築視角
+                const wallGrad = ctx.createLinearGradient(0, 0, 0, horizonY);
+                wallGrad.addColorStop(0, '#070b14');
+                wallGrad.addColorStop(1, '#1e293b');
+                ctx.fillStyle = wallGrad;
+                ctx.fillRect(0, 0, width, horizonY);
+
+                // 3D 透視天花板斜樑與立體混凝土立柱
+                ctx.fillStyle = '#0f172a';
+                ctx.strokeStyle = '#38bdf8';
+                ctx.lineWidth = 2;
+                const pillars = [-0.15, 0.15, 0.85, 1.15];
+                pillars.forEach(pxRatio => {
+                    const px = pxRatio * width - camShift * 1.1;
+                    const pw = width * 0.065;
+                    // 立柱正面
+                    ctx.fillStyle = '#1e293b';
+                    ctx.fillRect(px, 0, pw, height * 0.78);
+                    ctx.strokeRect(px, 0, pw, height * 0.78);
+                    // 立柱 3D 側面陰影
+                    ctx.fillStyle = '#090d16';
+                    ctx.beginPath();
+                    ctx.moveTo(px + pw, 0);
+                    ctx.lineTo(px + pw + 24, 18);
+                    ctx.lineTo(px + pw + 24, height * 0.75);
+                    ctx.lineTo(px + pw, height * 0.78);
+                    ctx.closePath();
+                    ctx.fill();
+                });
+
+                // 室內戰術射擊窗口框線
+                ctx.strokeStyle = 'rgba(56, 189, 248, 0.45)';
+                ctx.lineWidth = 4;
+                ctx.strokeRect(width * 0.18 - camShift * 0.5, horizonY * 0.25, width * 0.64, horizonY * 0.72);
+
+                // 室內金屬地板
+                ctx.fillStyle = '#0b1120';
+                ctx.fillRect(0, horizonY, width, height - horizonY);
+            } else {
+                // 室外複雜戰場視角 + 3D 立體多面體建築物模型
+                const skyGrad = ctx.createLinearGradient(0, 0, 0, horizonY);
+                skyGrad.addColorStop(0, map.skyTop);
+                skyGrad.addColorStop(1, map.skyBottom);
+                ctx.fillStyle = skyGrad;
+                ctx.fillRect(0, 0, width, horizonY);
+
+                const buildings = [
+                    { x: 0.04, w: 0.15, h: 0.21, depth: 28, roofColor: '#334155', frontColor: '#1e293b', sideColor: '#0f172a', winColor: '#38bdf8' },
+                    { x: 0.24, w: 0.12, h: 0.15, depth: 22, roofColor: '#475569', frontColor: '#1e293b', sideColor: '#0f172a', winColor: '#fb923c' },
+                    { x: 0.41, w: 0.18, h: 0.24, depth: 36, roofColor: '#b45309', frontColor: '#292524', sideColor: '#1c1917', winColor: '#facc15', isEntrance: true },
+                    { x: 0.65, w: 0.14, h: 0.17, depth: 25, roofColor: '#334155', frontColor: '#1e293b', sideColor: '#0f172a', winColor: '#38bdf8' },
+                    { x: 0.84, w: 0.15, h: 0.22, depth: 30, roofColor: '#475569', frontColor: '#1e293b', sideColor: '#0f172a', winColor: '#f43f5e' }
+                ];
+                buildings.forEach(b => {
+                    const bx = b.x * width - camShift * 0.45;
+                    const bw = b.w * width;
+                    const bh = b.h * height;
+                    const by = horizonY - bh;
+                    const dx = (bx < width * 0.5 ? 1 : -1) * b.depth;
+                    const dy = -b.depth * 0.45;
+
+                    ctx.save();
+                    // 3D 建築物側面牆體
+                    ctx.fillStyle = b.sideColor;
+                    ctx.beginPath();
+                    if (dx > 0) {
+                        ctx.moveTo(bx + bw, by);
+                        ctx.lineTo(bx + bw + dx, by + dy);
+                        ctx.lineTo(bx + bw + dx, horizonY + dy);
+                        ctx.lineTo(bx + bw, horizonY);
+                    } else {
+                        ctx.moveTo(bx, by);
+                        ctx.lineTo(bx + dx, by + dy);
+                        ctx.lineTo(bx + dx, horizonY + dy);
+                        ctx.lineTo(bx, horizonY);
+                    }
+                    ctx.closePath();
+                    ctx.fill();
+
+                    // 3D 建築物屋頂平面
+                    ctx.fillStyle = b.roofColor;
+                    ctx.beginPath();
+                    ctx.moveTo(bx, by);
+                    ctx.lineTo(bx + dx, by + dy);
+                    ctx.lineTo(bx + bw + dx, by + dy);
+                    ctx.lineTo(bx + bw, by);
+                    ctx.closePath();
+                    ctx.fill();
+
+                    // 3D 建築物正面牆體
+                    ctx.fillStyle = b.frontColor;
+                    ctx.fillRect(bx, by, bw, bh);
+                    ctx.strokeStyle = b.isEntrance ? '#facc15' : 'rgba(148, 163, 184, 0.35)';
+                    ctx.lineWidth = b.isEntrance ? 2.5 : 1.2;
+                    ctx.strokeRect(bx, by, bw, bh);
+
+                    // 發光戰術窗戶陣列
+                    ctx.fillStyle = b.winColor;
+                    const cols = 3;
+                    const rows = 2;
+                    for (let r = 0; r < rows; r++) {
+                        for (let c = 0; c < cols; c++) {
+                            const wx = bx + bw * (0.18 + c * 0.26);
+                            const wy = by + bh * (0.18 + r * 0.25);
+                            ctx.fillRect(wx, wy, bw * 0.14, bh * 0.12);
+                        }
+                    }
+
+                    // 可進入建築的 3D 立體裝甲大門
+                    if (b.isEntrance) {
+                        const doorW = bw * 0.38;
+                        const doorH = bh * 0.36;
+                        const doorX = bx + (bw - doorW) / 2;
+                        const doorY = horizonY - doorH;
+                        ctx.fillStyle = '#090d16';
+                        ctx.fillRect(doorX, doorY, doorW, doorH);
+                        ctx.strokeStyle = '#facc15';
+                        ctx.lineWidth = 2;
+                        ctx.strokeRect(doorX, doorY, doorW, doorH);
+
+                        ctx.fillStyle = '#facc15';
+                        ctx.font = 'bold 11px "Noto Sans TC"';
+                        ctx.textAlign = 'center';
+                        ctx.fillText(`🚪 ${map.buildingName} (按E進入)`, bx + bw / 2, by + dy - 6);
+                    }
+                    ctx.restore();
+                });
+
+                const floorGrad = ctx.createLinearGradient(0, horizonY, 0, height);
+                floorGrad.addColorStop(0, map.floorTop);
+                floorGrad.addColorStop(1, map.floorBottom);
+                ctx.fillStyle = floorGrad;
+                ctx.fillRect(0, horizonY, width, height - horizonY);
+            }
+
+            // 3D 透視網格線
+            // 戰術掩體繪製 (靶場模式不遮擋靶標)
+            if (!isRangeMode) {
+                const coverY = height * 0.68;
+                map.covers.forEach(c => {
+                    const cx = c.x * width - camShift * 0.85;
+                    const cw = c.w * width;
+                    const ch = c.h * height;
+                    ctx.save();
+                    ctx.fillStyle = c.color;
+                    ctx.strokeStyle = c.border;
+                    ctx.lineWidth = 2.5;
+                    ctx.beginPath();
+                    ctx.roundRect(cx, coverY, cw, ch, 10);
+                    ctx.fill();
+                    ctx.stroke();
+
+                    ctx.fillStyle = c.border;
+                    ctx.font = 'bold 12px "Noto Sans TC"';
+                    ctx.textAlign = 'center';
+                    ctx.fillText(c.label, cx + cw / 2, coverY + ch / 2 + 4);
+                    ctx.restore();
+                });
+            }
+        }
+
+        function getRangeTargetBounds(t) {
+            const horizonY = height * 0.42;
+            const groundY = height * 0.88;
+            const perspective = Math.pow(t.z, 1.3);
+            const camShift = playerXOffset * (width * 0.25) * (0.4 + perspective * 0.8);
+            const sx = t.xRatio * width - camShift;
+            const sy = horizonY + (groundY - horizonY) * perspective - 30 * perspective;
+            const sr = Math.min(width, height) * 0.11 * (0.35 + perspective * 0.95) * t.rScale;
+            return { x: sx, y: sy, r: sr };
+        }
+
+        function updateAndDrawRangeTargets() {
+            const horizonY = height * 0.42;
+            const groundY = height * 0.88;
+
+            rangeTargets.forEach(t => {
+                t.xRatio += t.dir * t.speed;
+                if (t.xRatio > 0.84) { t.xRatio = 0.84; t.dir = -1; }
+                if (t.xRatio < 0.16) { t.xRatio = 0.16; t.dir = 1; }
+                if (t.hitFlash > 0) t.hitFlash--;
+
+                const { x, y, r } = getRangeTargetBounds(t);
+                ctx.save();
+
+                // 靶標金屬立柱底座
+                const baseY = horizonY + (groundY - horizonY) * Math.pow(t.z, 1.3);
+                ctx.fillStyle = '#334155';
+                ctx.fillRect(x - r * 0.12, y, r * 0.24, Math.max(10, baseY - y));
+                ctx.fillStyle = '#0f172a';
+                ctx.beginPath();
+                ctx.ellipse(x, baseY, r * 0.55, r * 0.16, 0, 0, Math.PI * 2);
+                ctx.fill();
+
+                // 同心圓戰術標靶外環
+                ctx.fillStyle = t.hitFlash > 0 ? '#ffffff' : (t.isArmor ? '#1e3a8a' : '#dc2626');
+                ctx.beginPath();
+                ctx.arc(x, y, r, 0, Math.PI * 2);
+                ctx.fill();
+                ctx.lineWidth = 3;
+                ctx.strokeStyle = '#facc15';
+                ctx.stroke();
+
+                ctx.fillStyle = '#f8fafc';
+                ctx.beginPath();
+                ctx.arc(x, y, r * 0.66, 0, Math.PI * 2);
+                ctx.fill();
+
+                ctx.fillStyle = t.isArmor ? '#2563eb' : '#ef4444';
+                ctx.beginPath();
+                ctx.arc(x, y, r * 0.34, 0, Math.PI * 2);
+                ctx.fill();
+
+                // 爆頭紅心點
+                const headY = y - r * 0.62;
+                ctx.fillStyle = '#facc15';
+                ctx.beginPath();
+                ctx.arc(x, headY, r * 0.22, 0, Math.PI * 2);
+                ctx.fill();
+                ctx.strokeStyle = '#000';
+                ctx.lineWidth = 1.5;
+                ctx.stroke();
+
+                // 血條與名稱
+                const barW = Math.max(60, r * 1.5);
+                ctx.fillStyle = 'rgba(0,0,0,0.75)';
+                ctx.fillRect(x - barW / 2, y - r - 22, barW, 7);
+                ctx.fillStyle = '#22d3ee';
+                ctx.fillRect(x - barW / 2, y - r - 22, barW * (t.hp / t.maxHp), 7);
+
+                ctx.fillStyle = '#e2e8f0';
+                ctx.font = 'bold 11px "Noto Sans TC"';
+                ctx.textAlign = 'center';
+                ctx.fillText(t.name, x, y - r - 28);
+                ctx.restore();
+            });
+        }
+
+        function drawSingleChickenEnemy(e) {
+            const { x, y, r, perspective } = getEnemyScreenBounds(e);
+            ctx.save();
+            ctx.translate(x, y);
+
+            const wobbleAngle = Math.sin(e.wobble) * 0.08;
+            ctx.rotate(wobbleAngle);
+
+            // 地面陰影
+            ctx.fillStyle = 'rgba(0,0,0,0.45)';
+            ctx.beginPath();
+            ctx.ellipse(0, r * 0.85, r * 0.75, r * 0.22, 0, 0, Math.PI * 2);
+            ctx.fill();
+
+            // 身體羽毛
+            ctx.fillStyle = e.hitFlash > 0 ? '#ffffff' : e.def.color;
+            ctx.beginPath();
+            ctx.ellipse(0, r * 0.1, r * 0.68, r * 0.78, 0, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.lineWidth = Math.max(2, r * 0.04);
+            ctx.strokeStyle = '#1f2937';
+            ctx.stroke();
+
+            // 頭部與雞冠
+            const headY = -r * 0.62;
+            const headR = r * 0.42;
+            ctx.fillStyle = e.hitFlash > 0 ? '#ffffff' : e.def.color;
+            ctx.beginPath();
+            ctx.arc(0, headY, headR, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.stroke();
+
+            ctx.fillStyle = e.def.comb;
+            ctx.beginPath();
+            ctx.arc(-headR * 0.25, headY - headR * 0.95, headR * 0.26, 0, Math.PI * 2);
+            ctx.arc(0, headY - headR * 1.1, headR * 0.3, 0, Math.PI * 2);
+            ctx.arc(headR * 0.28, headY - headR * 0.9, headR * 0.24, 0, Math.PI * 2);
+            ctx.fill();
+
+            // 憤怒眼睛與尖嘴
+            ctx.fillStyle = e.def.isMechBoss ? '#22d3ee' : '#111827';
+            ctx.beginPath();
+            ctx.arc(-headR * 0.32, headY - headR * 0.1, headR * 0.13, 0, Math.PI * 2);
+            ctx.arc(headR * 0.32, headY - headR * 0.1, headR * 0.13, 0, Math.PI * 2);
+            ctx.fill();
+
+            ctx.fillStyle = '#f59e0b';
+            ctx.beginPath();
+            ctx.moveTo(-headR * 0.22, headY + headR * 0.15);
+            ctx.lineTo(headR * 0.22, headY + headR * 0.15);
+            ctx.lineTo(0, headY + headR * 0.48);
+            ctx.closePath();
+            ctx.fill();
+
+            // 兵種專屬外觀配件（自爆炸彈 / 醫療十字 / 狙擊雷射 / 機甲肩砲）
+            if (e.def.isBomber) {
+                ctx.fillStyle = '#dc2626';
+                ctx.beginPath();
+                ctx.arc(0, r * 0.2, r * 0.34, 0, Math.PI * 2);
+                ctx.fill();
+                ctx.fillStyle = '#facc15';
+                ctx.font = `bold ${Math.max(10, Math.round(r * 0.26))}px sans-serif`;
+                ctx.textAlign = 'center';
+                ctx.fillText('💣', 0, r * 0.28);
+            } else if (e.def.isMedic) {
+                ctx.fillStyle = '#10b981';
+                ctx.fillRect(-r * 0.12, r * 0.02, r * 0.24, r * 0.45);
+                ctx.fillRect(-r * 0.22, r * 0.13, r * 0.44, r * 0.22);
+            } else if (e.def.isMechBoss) {
+                ctx.fillStyle = '#312e81';
+                ctx.fillRect(-r * 0.85, -r * 0.45, r * 0.32, r * 0.55);
+                ctx.fillRect(r * 0.53, -r * 0.45, r * 0.32, r * 0.55);
+                ctx.fillStyle = '#22d3ee';
+                ctx.fillRect(-r * 0.8, -r * 0.52, r * 0.22, r * 0.12);
+                ctx.fillRect(r * 0.58, -r * 0.52, r * 0.22, r * 0.12);
+            } else {
+                // 手持現代槍械模型 (武裝肉雞軍團)
+                ctx.fillStyle = '#18181b';
+                ctx.fillRect(r * 0.15, r * 0.05, r * 0.65, r * 0.16);
+                ctx.fillStyle = e.def.isSniper ? '#a855f7' : '#ef4444';
+                ctx.fillRect(r * 0.72, r * 0.07, r * 0.12, r * 0.12);
+            }
+
+            // 狙擊暗殺雞紅色雷射瞄準線
+            if (e.def.isSniper && perspective > 0.22) {
+                ctx.strokeStyle = 'rgba(239, 68, 68, 0.45)';
+                ctx.lineWidth = 1.5;
+                ctx.beginPath();
+                ctx.moveTo(r * 0.75, r * 0.12);
+                ctx.lineTo(width * 0.5 - x, height * 0.75 - y);
+                ctx.stroke();
+            }
+
+            // 防爆盾牌
+            if (e.def.hasShield) {
+                ctx.fillStyle = 'rgba(37, 99, 235, 0.75)';
+                ctx.strokeStyle = '#93c5fd';
+                ctx.lineWidth = Math.max(2, r * 0.05);
+                ctx.beginPath();
+                ctx.roundRect(-r * 0.78, -r * 0.35, r * 0.75, r * 1.1, 8);
+                ctx.fill();
+                ctx.stroke();
+            }
+
+            // 頭頂血條與名稱
+            if (perspective > 0.18) {
+                const barW = Math.max(46, r * 1.3);
+                const barH = Math.max(5, r * 0.1);
+                const barY = headY - headR * 1.65;
+                ctx.fillStyle = 'rgba(0,0,0,0.75)';
+                ctx.fillRect(-barW / 2, barY, barW, barH);
+                ctx.fillStyle = e.typeKey === 'boss' ? '#facc15' : '#ef4444';
+                ctx.fillRect(-barW / 2, barY, barW * Math.max(0, e.hp / e.maxHp), barH);
+            }
+
+            ctx.restore();
+        }
+
+        // ==========================================
+        // 玩家開火、命中判定與敵軍反擊子彈邏輯
+        // ==========================================
+        function fireWeapon() {
+            if (isReloading) return;
+            if (!isRangeMode && currentAmmo <= 0) {
+                triggerReload();
+                return;
+            }
+
+            const now = Date.now();
+            const weapon = WEAPONS[currentWeaponKey] || WEAPONS.m4a1;
+            const cls = CLASSES[currentClassKey];
+            const mods = getWeaponModState(currentWeaponKey);
+
+            const effectiveFireRate = weapon.fireRate * cls.fireRateMult * Math.pow(0.92, mods.muzzle);
+            if (now - lastFireTime < effectiveFireRate) return;
+            lastFireTime = now;
+
+            if (!isRangeMode) {
+                currentAmmo = Math.max(0, currentAmmo - 1);
+                updateAmmoHUD();
+                if (currentAmmo === 0) {
+                    setTimeout(() => {
+                        if (gameState === 'PLAYING' && currentAmmo === 0 && !isReloading) triggerReload();
+                    }, 90);
+                }
+            } else {
+                rangeShotsFired++;
+            }
+
+            playShootSound(weapon.type);
+            screenShake = Math.min(20, screenShake + (weapon.type === 'sniper' || weapon.type === 'rocket' ? 14 : 4.5));
+            gunRecoil = Math.min(34, gunRecoil + (weapon.type === 'sniper' || weapon.type === 'rocket' ? 28 : 11));
+            muzzleFlashTimer = 3;
+
+            const colors = getActiveWeaponColors(weapon);
+            const totalPellets = weapon.pellets + Math.floor(mods.mag / 2);
+
+            // 拋出彈殼
+            shells.push({
+                x: width * 0.64,
+                y: height * 0.78,
+                vx: 3 + Math.random() * 4,
+                vy: -6 - Math.random() * 4,
+                rot: Math.random() * Math.PI,
+                vRot: (Math.random() - 0.5) * 0.4,
+                life: 1.0
+            });
+
+            for (let p = 0; p < totalPellets; p++) {
+                const effectiveSpread = isScoped ? weapon.spread * 0.05 : weapon.spread;
+                const spreadX = (Math.random() - 0.5) * effectiveSpread * width;
+                const spreadY = (Math.random() - 0.5) * effectiveSpread * height;
+                const aimX = pointerX + spreadX;
+                const aimY = pointerY + spreadY;
+
+                tracers.push({
+                    x1: isScoped ? pointerX : width * 0.63,
+                    y1: isScoped ? height * 0.92 : height * 0.80,
+                    x2: aimX,
+                    y2: aimY,
+                    color: colors.accent,
+                    life: 1.0
+                });
+
+                const isPiercing = weapon.type === 'sniper' || weapon.type === 'plasma' || weapon.type === 'rocket';
+
+                // 訓練靶場命中判定
+                if (isRangeMode) {
+                    for (const t of rangeTargets) {
+                        const b = getRangeTargetBounds(t);
+                        const dist = Math.hypot(aimX - b.x, aimY - b.y);
+                        if (dist <= b.r) {
+                            const isHeadshot = Math.hypot(aimX - b.x, aimY - (b.y - b.r * 0.62)) <= b.r * 0.28;
+                            const skin = SKINS[equippedSkinKey] || SKINS.default;
+                            let dmg = weapon.damage * (1 + mods.barrel * 0.15) * cls.dmgMult * (1 + skin.dmgBonus);
+                            if (isHeadshot) {
+                                dmg *= cls.headMult * (isScoped ? 1.4 : 1.0);
+                                rangeHeadshots++;
+                            }
+                            if (t.isArmor && !isPiercing && !isHeadshot) dmg *= 0.5;
+                            dmg = Math.round(dmg);
+
+                            t.hp -= dmg;
+                            t.hitFlash = 3;
+                            if (t.hp <= 0) {
+                                t.hp = t.maxHp;
+                                shockwaves.push({ x: b.x, y: b.y, radius: 10, maxRadius: 95, alpha: 0.9 });
+                            }
+
+                            totalDamage += dmg;
+                            combo++;
+                            comboTimer = 150;
+                            document.getElementById('totalDamageText').innerText = Math.floor(totalDamage).toLocaleString();
+                            document.getElementById('comboText').innerText = `${combo} HITS`;
+                            playHitSound(isHeadshot, t.isArmor && !isHeadshot);
+
+                            damagePopups.push({
+                                x: aimX + (Math.random() - 0.5) * 18,
+                                y: aimY - 12,
+                                vy: -2.3,
+                                text: isHeadshot ? `🎯爆頭 -${dmg}` : `-${dmg}`,
+                                isCrit: isHeadshot,
+                                isHeadshot,
+                                scale: isHeadshot ? 1.28 : 1.0,
+                                life: 0.95
+                            });
+                            break;
+                        }
+                    }
+                    continue;
+                }
+
+                // 檢查是否擊中掩體
+                let blockedByCover = false;
+                if (!isPiercing) {
+                    const camShift = playerXOffset * (width * 0.22) * 0.85;
+                    const coverY = height * 0.68;
+                    for (const c of MAPS[currentMapKey].covers) {
+                        const cx = c.x * width - camShift;
+                        const cw = c.w * width;
+                        const ch = c.h * height;
+                        if (aimX >= cx && aimX <= cx + cw && aimY >= coverY && aimY <= coverY + ch) {
+                            blockedByCover = true;
+                            for (let k = 0; k < 5; k++) {
+                                sparks.push({
+                                    x: aimX, y: aimY,
+                                    vx: (Math.random() - 0.5) * 10,
+                                    vy: (Math.random() - 0.5) * 10,
+                                    life: 0.8, color: '#facc15'
+                                });
+                            }
+                            break;
+                        }
+                    }
+                }
+                if (blockedByCover) continue;
+
+                // 從近到遠檢查敵人碰撞
+                const sorted = [...enemies].sort((a, b) => b.z - a.z);
+                for (let i = 0; i < sorted.length; i++) {
+                    const e = sorted[i];
+                    const b = getEnemyScreenBounds(e);
+                    const dist = Math.hypot(aimX - b.x, aimY - b.y);
+
+                    if (dist <= b.r * 1.08) {
+                        const isHeadshot = (aimY < b.y - b.r * 0.35);
+                        const skin = SKINS[equippedSkinKey] || SKINS.default;
+                        const critChance = 0.12 + cls.critBonus + mods.scope * 0.06;
+                        const isCrit = isHeadshot || Math.random() < critChance;
+
+                        let dmg = weapon.damage * (1 + mods.barrel * 0.15) * cls.dmgMult * (1 + skin.dmgBonus);
+                        if (isHeadshot) {
+                            dmg *= cls.headMult * (isScoped ? 1.4 : 1.0);
+                            careerStats.totalHeadshots++;
+                        } else if (isCrit) {
+                            dmg *= isScoped ? 2.0 : 1.65;
+                        }
+                        if (e.def.hasShield && !isPiercing && !isHeadshot) {
+                            dmg *= 0.45;
+                        }
+
+                        dmg = Math.round(dmg);
+                        e.hp -= dmg;
+                        e.hitFlash = 4;
+
+                        totalDamage += dmg;
+                        sessionDamage += dmg;
+                        careerStats.totalDamageEver += dmg;
+                        combo++;
+                        comboTimer = 150;
+                        if (combo > sessionMaxCombo) sessionMaxCombo = combo;
+                        if (combo > careerStats.maxComboEver) careerStats.maxComboEver = combo;
+
+                        document.getElementById('totalDamageText').innerText = Math.floor(totalDamage).toLocaleString();
+                        document.getElementById('comboText').innerText = `${combo} HITS`;
+
+                        playHitSound(isCrit, e.def.hasShield && !isHeadshot);
+
+                        damagePopups.push({
+                            x: aimX + (Math.random() - 0.5) * 20,
+                            y: aimY - 12,
+                            vy: -2.4,
+                            text: isHeadshot ? `💥爆頭 -${dmg}` : (isCrit ? `⚡-${dmg}` : `-${dmg}`),
+                            isCrit,
+                            isHeadshot,
+                            scale: isHeadshot ? 1.3 : (isCrit ? 1.15 : 0.95),
+                            life: 1.0
+                        });
+
+                        for (let f = 0; f < 4; f++) {
+                            feathers.push({
+                                x: aimX, y: aimY,
+                                vx: (Math.random() - 0.5) * 10,
+                                vy: -Math.random() * 7 - 1,
+                                rot: Math.random() * Math.PI * 2,
+                                vRot: (Math.random() - 0.5) * 0.25,
+                                size: 5 + Math.random() * 6,
+                                life: 1.0
+                            });
+                        }
+
+                        if (e.hp <= 0) {
+                            handleEnemyKilled(e, b.x, b.y);
+                        }
+                        if (!isPiercing) break;
+                    }
+                }
+            }
+        }
+
+        function handleEnemyKilled(e, sx, sy) {
+            const idx = enemies.indexOf(e);
+            if (idx !== -1) enemies.splice(idx, 1);
+
+            playChickenScream();
+            sessionKills++;
+            careerStats.totalKills++;
+
+            const cls = CLASSES[currentClassKey];
+            const earnedCoins = Math.round(e.def.reward * cls.coinMult);
+            coins += earnedCoins;
+            sessionCoinsEarned += earnedCoins;
+
+            // 醫護兵與工程師擊殺回復特性
+            if (currentClassKey === 'medic') {
+                playerHp = Math.min(playerMaxHp, playerHp + 8);
+                if (playerMaxShield > 0) playerShield = Math.min(playerMaxShield, playerShield + 5);
+                updateHudBars();
+            } else if (currentClassKey === 'engineer') {
+                if (playerMaxShield > 0) playerShield = Math.min(playerMaxShield, playerShield + 12);
+                updateHudBars();
+            }
+
+            let earnedBroiler = 0;
+            if (Math.random() < (e.def.broilerChance + cls.broilerDropBonus)) {
+                earnedBroiler = e.typeKey === 'boss' ? 8 : 3;
+                broilerCoins += earnedBroiler;
+                sessionBroilerEarned += earnedBroiler;
+            }
+
+            updateAllCurrencyDisplays();
+            checkAchievementsProgress();
+            saveGameProgress();
+
+            // 擊殺肉雞小概率掉落防彈裝甲補給
+            const armorDropChance = e.typeKey === 'boss' ? 0.14 : (e.typeKey === 'shield' ? 0.06 : 0.035);
+            if (Math.random() < armorDropChance) {
+                const armorRoll = Math.random();
+                let droppedArmorKey = 'kevlar';
+                if (e.typeKey === 'boss') {
+                    if (armorRoll < 0.25) droppedArmorKey = 'titan';
+                    else if (armorRoll < 0.65) droppedArmorKey = 'juggernaut';
+                    else droppedArmorKey = 'tactical';
+                } else {
+                    if (armorRoll < 0.08) droppedArmorKey = 'titan';
+                    else if (armorRoll < 0.26) droppedArmorKey = 'juggernaut';
+                    else if (armorRoll < 0.58) droppedArmorKey = 'tactical';
+                    else droppedArmorKey = 'kevlar';
+                }
+
+                const droppedArmor = ARMORS[droppedArmorKey];
+                const curArmor = ARMORS[currentArmorKey] || ARMORS.none;
+                const isNewUnlock = !ownedArmors.has(droppedArmorKey);
+
+                ownedArmors.add(droppedArmorKey);
+                if (droppedArmor.maxShield >= curArmor.maxShield) {
+                    currentArmorKey = droppedArmorKey;
+                    playerMaxShield = droppedArmor.maxShield;
+                    playerShield = droppedArmor.maxShield;
+                } else {
+                    // 若身上已穿戴更高級裝甲，則補滿當前護盾並轉化為代幣
+                    playerShield = playerMaxShield;
+                    coins += 120;
+                    sessionCoinsEarned += 120;
+                    updateAllCurrencyDisplays();
+                }
+
+                playAchievementSound();
+                updateHudBars();
+                saveGameProgress();
+
+                damagePopups.push({
+                    x: sx,
+                    y: sy - 54,
+                    vy: -1.6,
+                    text: isNewUnlock
+                        ? `🛡️ 稀有掉落！【${droppedArmor.name}】自動穿戴！`
+                        : `🛡️ 裝甲補給！護盾已修復補滿`,
+                    isCrit: true,
+                    isHeadshot: false,
+                    scale: 1.22,
+                    life: 1.6,
+                    customColor: '#38bdf8'
+                });
+            }
+
+            shockwaves.push({ x: sx, y: sy, radius: 10, maxRadius: 110, alpha: 0.95 });
+
+            // 自爆榴彈雞被擊殺時引爆連鎖範圍轟炸，波及周圍肉雞！
+            if (e.def.isBomber) {
+                screenShake = Math.max(screenShake, 16);
+                shockwaves.push({ x: sx, y: sy, radius: 20, maxRadius: 210, alpha: 1.0 });
+                damagePopups.push({
+                    x: sx, y: sy - 42, vy: -2.0,
+                    text: '💥 自爆桶引爆！連鎖轟炸！',
+                    isCrit: true, isHeadshot: true, scale: 1.25, life: 1.3, customColor: '#fb923c'
+                });
+                enemies.forEach(other => {
+                    if (other !== e && Math.abs(other.z - e.z) < 0.28 && Math.abs(other.laneX - e.laneX) < 0.75) {
+                        other.hp -= 160;
+                        other.hitFlash = 5;
+                    }
+                });
+            }
+
+            damagePopups.push({
+                x: sx,
+                y: sy - 25,
+                vy: -1.8,
+                text: `+${earnedCoins}🪙${earnedBroiler > 0 ? ` +${earnedBroiler}🐔` : ''}`,
+                isCrit: true,
+                isHeadshot: false,
+                scale: 1.15,
+                life: 1.2,
+                customColor: '#facc15'
+            });
+
+            spawnEnemy();
+            if (enemies.length < 7) spawnEnemy();
+        }
+
+        function applyDamageToPlayer(rawDmg) {
+            if (gameState !== 'PLAYING') return;
+            const cls = CLASSES[currentClassKey];
+            const arm = ARMORS[currentArmorKey] || ARMORS.none;
+
+            let mult = (1 - cls.dmgReduce) * (1 - arm.dmgReduce);
+            if (isSliding) mult *= 0.20; // 滑鏟 80% 減傷
+            if (isInsideBuilding) mult *= 0.75; // 室內額外 25% 減傷
+
+            const finalDmg = Math.max(1, Math.round(rawDmg * mult));
+            screenShake = Math.max(screenShake, 12);
+
+            if (playerShield > 0) {
+                if (playerShield >= finalDmg) {
+                    playerShield -= finalDmg;
+                } else {
+                    const rem = finalDmg - playerShield;
+                    playerShield = 0;
+                    playerHp -= rem;
+                }
+            } else {
+                playerHp -= finalDmg;
+            }
+
+            updateHudBars();
+
+            if (playerHp <= 0) {
+                playerHp = 0;
+                updateHudBars();
+                triggerPlayerDeath();
+            }
+        }
+
+        function updateEnemiesAndProjectiles() {
+            const dt = 1 / 60;
+
+            // 更新戰術 AI 隊友協同作戰
+            Object.values(ALLY_DEFS).forEach(ally => {
+                const lv = allyLevels[ally.key] || 0;
+                if (lv <= 0 || enemies.length === 0) return;
+
+                if (allyMuzzleFlashes[ally.key] > 0) allyMuzzleFlashes[ally.key]--;
+                allyCooldowns[ally.key] -= dt;
+
+                if (allyCooldowns[ally.key] <= 0) {
+                    const cooldown = ally.baseCooldown * Math.pow(0.93, lv - 1);
+                    allyCooldowns[ally.key] = cooldown;
+                    allyMuzzleFlashes[ally.key] = 4;
+
+                    // 狙擊隊友優先打高血量目標，其餘隊友優先打最近威脅
+                    let target = enemies[0];
+                    if (ally.key === 'sniper_ally') {
+                        target = [...enemies].sort((a, b) => b.hp - a.hp)[0];
+                    } else {
+                        target = [...enemies].sort((a, b) => b.z - a.z)[0];
+                    }
+
+                    if (target) {
+                        const b = getEnemyScreenBounds(target);
+                        const allyX = width * ally.posXRatio;
+                        const allyY = height * 0.86;
+                        const dmg = Math.round(ally.baseDamage * (1 + (lv - 1) * 0.35));
+
+                        target.hp -= dmg;
+                        target.hitFlash = 3;
+                        totalDamage += dmg;
+                        sessionDamage += dmg;
+                        careerStats.totalDamageEver += dmg;
+                        document.getElementById('totalDamageText').innerText = Math.floor(totalDamage).toLocaleString();
+
+                        tracers.push({
+                            x1: allyX,
+                            y1: allyY - 24,
+                            x2: b.x,
+                            y2: b.y,
+                            color: ally.tracerColor,
+                            life: 0.9
+                        });
+
+                        damagePopups.push({
+                            x: b.x + (Math.random() - 0.5) * 24,
+                            y: b.y - 10,
+                            vy: -2.0,
+                            text: `🤝-${dmg}`,
+                            isCrit: false,
+                            isHeadshot: false,
+                            scale: 0.9,
+                            life: 0.85,
+                            customColor: ally.tracerColor
+                        });
+
+                        if (target.hp <= 0) {
+                            handleEnemyKilled(target, b.x, b.y);
+                        }
+                    }
+                }
+            });
+
+            // 更新敵人移動與射擊
+            for (let i = enemies.length - 1; i >= 0; i--) {
+                const e = enemies[i];
+                if (e.hp <= 0) {
+                    const bDead = getEnemyScreenBounds(e);
+                    handleEnemyKilled(e, bDead.x, bDead.y);
+                    continue;
+                }
+                e.z += e.def.speed;
+                e.wobble += 0.14;
+                e.flyPhase += 0.08;
+                if (e.hitFlash > 0) e.hitFlash--;
+
+                // 戰地醫療雞為周圍肉雞軍團治療回血
+                if (e.def.isMedic) {
+                    e.healTimer -= dt;
+                    if (e.healTimer <= 0) {
+                        e.healTimer = 2.4;
+                        const bMed = getEnemyScreenBounds(e);
+                        enemies.forEach(allyChick => {
+                            if (allyChick.hp < allyChick.maxHp && Math.abs(allyChick.z - e.z) < 0.35) {
+                                allyChick.hp = Math.min(allyChick.maxHp, allyChick.hp + 35);
+                            }
+                        });
+                        damagePopups.push({
+                            x: bMed.x, y: bMed.y - 30, vy: -1.3,
+                            text: '💚 軍團醫療光環 +35',
+                            isCrit: false, isHeadshot: false, scale: 0.9, life: 0.9, customColor: '#34d399'
+                        });
+                    }
+                }
+
+                // 武裝肉雞軍團開火反擊 (傷害已大幅下調)
+                if (e.def.canShoot && e.z > 0.24 && e.z < 0.94) {
+                    e.shootTimer -= dt;
+                    if (e.shootTimer <= 0) {
+                        e.shootTimer = e.def.fireCooldown + Math.random() * 0.9;
+                        const b = getEnemyScreenBounds(e);
+                        const targetX = width * 0.5 + (Math.random() - 0.5) * 150;
+                        const targetY = height * 0.75;
+                        const angle = Math.atan2(targetY - b.y, targetX - b.x);
+                        enemyProjectiles.push({
+                            x: b.x,
+                            y: b.y,
+                            vx: Math.cos(angle) * (e.def.isSniper ? 11.5 : 8.2),
+                            vy: Math.sin(angle) * (e.def.isSniper ? 11.5 : 8.2),
+                            dmg: e.def.bulletDmg,
+                            life: 1.8
+                        });
+                    }
+                }
+
+                // 近身撞擊玩家 (傷害已下調)
+                if (e.z >= 1.04) {
+                    applyDamageToPlayer(e.def.meleeDmg);
+                    enemies.splice(i, 1);
+                    spawnEnemy();
+                }
+            }
+
+            // 更新敵方子彈軌跡
+            for (let i = enemyProjectiles.length - 1; i >= 0; i--) {
+                const p = enemyProjectiles[i];
+                p.x += p.vx;
+                p.y += p.vy;
+                p.life -= dt;
+
+                ctx.strokeStyle = '#ef4444';
+                ctx.lineWidth = 3.5;
+                ctx.beginPath();
+                ctx.moveTo(p.x, p.y);
+                ctx.lineTo(p.x - p.vx * 2.2, p.y - p.vy * 2.2);
+                ctx.stroke();
+
+                if (p.y >= height * 0.72 && Math.abs(p.x - width * 0.5) < 130) {
+                    applyDamageToPlayer(p.dmg);
+                    enemyProjectiles.splice(i, 1);
+                } else if (p.life <= 0) {
+                    enemyProjectiles.splice(i, 1);
+                }
+            }
+        }
+
+        function drawSquadAlliesHUD() {
+            Object.values(ALLY_DEFS).forEach(ally => {
+                const lv = allyLevels[ally.key] || 0;
+                if (lv <= 0) return;
+
+                const ax = width * ally.posXRatio;
+                const ay = height * 0.87;
+
+                ctx.save();
+                ctx.translate(ax, ay);
+
+                // 隊友戰術剪影與名牌
+                ctx.fillStyle = 'rgba(15, 23, 42, 0.85)';
+                ctx.strokeStyle = ally.tracerColor;
+                ctx.lineWidth = 2;
+                ctx.beginPath();
+                ctx.arc(0, -26, 14, 0, Math.PI * 2);
+                ctx.fill();
+                ctx.stroke();
+
+                ctx.beginPath();
+                ctx.roundRect(-18, -10, 36, 32, 8);
+                ctx.fill();
+                ctx.stroke();
+
+                // 槍口火光
+                if (allyMuzzleFlashes[ally.key] > 0) {
+                    ctx.fillStyle = ally.tracerColor;
+                    ctx.beginPath();
+                    ctx.arc(0, -36, 12, 0, Math.PI * 2);
+                    ctx.fill();
+                }
+
+                ctx.fillStyle = ally.tracerColor;
+                ctx.font = 'bold 11px "Noto Sans TC"';
+                ctx.textAlign = 'center';
+                ctx.fillText(`🤝 ${ally.name.split('・')[1]} Lv.${lv}`, 0, 34);
+                ctx.restore();
+            });
+        }
+
+        // ==========================================
+        // 鍵盤、滑鼠與觸控事件綁定
+        // ==========================================
+        window.addEventListener('keydown', (e) => {
+            const k = e.key.toLowerCase();
+            if (k === 'a' || e.key === 'ArrowLeft') window.moveInput.left = true;
+            if (k === 'd' || e.key === 'ArrowRight') window.moveInput.right = true;
+            if (k === 'w' || e.key === 'ArrowUp') window.moveInput.forward = true;
+            if (k === 's' || e.key === 'ArrowDown') window.moveInput.backward = true;
+            if (e.key === 'Shift' || e.code === 'Space') triggerSlide();
+            if (k === 'e') toggleBuildingInterior();
+            if (k === 'f') toggleSniperScope();
+            if (k === 'r') triggerReload();
+        });
+
+        window.addEventListener('keyup', (e) => {
+            const k = e.key.toLowerCase();
+            if (k === 'a' || e.key === 'ArrowLeft') window.moveInput.left = false;
+            if (k === 'd' || e.key === 'ArrowRight') window.moveInput.right = false;
+            if (k === 'w' || e.key === 'ArrowUp') window.moveInput.forward = false;
+            if (k === 's' || e.key === 'ArrowDown') window.moveInput.backward = false;
+        });
+
+        canvas.addEventListener('mousedown', (e) => {
+            if (gameState !== 'PLAYING') return;
+            if (e.button === 2) {
+                toggleSniperScope();
+                return;
+            }
+            pointerX = e.clientX;
+            pointerY = e.clientY;
+            isFiring = true;
+            fireWeapon();
+        });
+
+        canvas.addEventListener('contextmenu', (e) => {
+            e.preventDefault();
+        });
+
+        window.addEventListener('mousemove', (e) => {
+            pointerX = e.clientX;
+            pointerY = e.clientY;
+        });
+
+        window.addEventListener('mouseup', () => {
+            isFiring = false;
+        });
+
+        canvas.addEventListener('touchstart', (e) => {
+            if (gameState !== 'PLAYING') return;
+            const t = e.touches[0];
+            pointerX = t.clientX;
+            pointerY = t.clientY;
+            isFiring = true;
+            fireWeapon();
+        }, { passive: true });
+
+        canvas.addEventListener('touchmove', (e) => {
+            if (gameState !== 'PLAYING') return;
+            const t = e.touches[0];
+            pointerX = t.clientX;
+            pointerY = t.clientY;
+        }, { passive: true });
+
+        canvas.addEventListener('touchend', () => {
+            isFiring = false;
+        });
+
+        // ==========================================
+        // 主遊戲動畫渲染迴圈 (60 FPS)
+        // ==========================================
+        function gameLoop() {
+            requestAnimationFrame(gameLoop);
+
+            ctx.save();
+            if (screenShake > 0) {
+                ctx.translate((Math.random() - 0.5) * screenShake, (Math.random() - 0.5) * screenShake);
+                screenShake *= 0.84;
+                if (screenShake < 0.4) screenShake = 0;
+            }
+
+            if (gunRecoil > 0) {
+                gunRecoil *= 0.78;
+                if (gunRecoil < 0.3) gunRecoil = 0;
+            }
+
+            // 狙擊開鏡變焦效果 (2.1 倍放大並跟隨準星平移)
+            if (gameState === 'PLAYING' && isScoped) {
+                const zoom = 2.1;
+                ctx.translate(pointerX, pointerY);
+                ctx.scale(zoom, zoom);
+                ctx.translate(-pointerX, -pointerY);
+            }
+
+            if (gameState === 'PLAYING') {
+                const dt = 1 / 60;
+                if (isReloading) {
+                    reloadTimer -= dt;
+                    if (reloadTimer <= 0) {
+                        isReloading = false;
+                        currentAmmo = maxAmmo;
+                        playReloadSound(true);
+                    }
+                    updateAmmoHUD();
+                }
+
+                if (slideCooldown > 0) slideCooldown = Math.max(0, slideCooldown - dt);
+
+                if (isSliding) {
+                    slideTimer -= dt;
+                    playerXOffset = Math.max(-1.0, Math.min(1.0, playerXOffset + slideDirX * 0.055));
+                    playerZOffset = Math.max(-0.5, Math.min(0.8, playerZOffset + slideDirZ * 0.055));
+                    if (slideTimer <= 0) isSliding = false;
+                } else {
+                    const moveSpd = 0.025;
+                    if (window.moveInput.left) playerXOffset = Math.max(-1.0, playerXOffset - moveSpd);
+                    if (window.moveInput.right) playerXOffset = Math.min(1.0, playerXOffset + moveSpd);
+                    if (window.moveInput.forward) playerZOffset = Math.min(0.8, playerZOffset + moveSpd);
+                    if (window.moveInput.backward) playerZOffset = Math.max(-0.5, playerZOffset - moveSpd);
+                }
+
+                if (isFiring) fireWeapon();
+
+                if (combo > 0) {
+                    comboTimer--;
+                    if (comboTimer <= 0) {
+                        combo = 0;
+                        document.getElementById('comboText').innerText = '0 HITS';
+                    }
+                }
+            }
+
+            drawFPSBackground();
+
+            if (isRangeMode) {
+                updateAndDrawRangeTargets();
+            } else {
+                // 依遠近排序繪製敵軍
+                const sortedEnemies = [...enemies].sort((a, b) => a.z - b.z);
+                sortedEnemies.forEach(drawSingleChickenEnemy);
+
+                if (gameState === 'PLAYING') {
+                    updateEnemiesAndProjectiles();
+                }
+            }
+
+            // 繪製彈道曳光
+            for (let i = tracers.length - 1; i >= 0; i--) {
+                const t = tracers[i];
+                ctx.strokeStyle = t.color;
+                ctx.globalAlpha = t.life;
+                ctx.lineWidth = 2.5;
+                ctx.beginPath();
+                ctx.moveTo(t.x1, t.y1);
+                ctx.lineTo(t.x2, t.y2);
+                ctx.stroke();
+                ctx.globalAlpha = 1;
+                t.life -= 0.18;
+                if (t.life <= 0) tracers.splice(i, 1);
+            }
+
+            // 繪製羽毛粒子
+            for (let i = feathers.length - 1; i >= 0; i--) {
+                const f = feathers[i];
+                f.x += f.vx;
+                f.y += f.vy;
+                f.vy += 0.22;
+                f.rot += f.vRot;
+                f.life -= 0.024;
+                ctx.save();
+                ctx.translate(f.x, f.y);
+                ctx.rotate(f.rot);
+                ctx.globalAlpha = Math.max(0, f.life);
+                ctx.fillStyle = '#ffffff';
+                ctx.beginPath();
+                ctx.ellipse(0, 0, f.size, f.size * 0.4, 0, 0, Math.PI * 2);
+                ctx.fill();
+                ctx.restore();
+                if (f.life <= 0) feathers.splice(i, 1);
+            }
+
+            // 繪製火花粒子
+            for (let i = sparks.length - 1; i >= 0; i--) {
+                const s = sparks[i];
+                s.x += s.vx;
+                s.y += s.vy;
+                s.vy += 0.35;
+                s.life -= 0.045;
+                ctx.fillStyle = s.color;
+                ctx.globalAlpha = Math.max(0, s.life);
+                ctx.fillRect(s.x, s.y, 4, 4);
+                ctx.globalAlpha = 1;
+                if (s.life <= 0) sparks.splice(i, 1);
+            }
+
+            // 繪製拋出彈殼
+            for (let i = shells.length - 1; i >= 0; i--) {
+                const sh = shells[i];
+                sh.x += sh.vx;
+                sh.y += sh.vy;
+                sh.vy += 0.45;
+                sh.rot += sh.vRot;
+                sh.life -= 0.03;
+                ctx.save();
+                ctx.translate(sh.x, sh.y);
+                ctx.rotate(sh.rot);
+                ctx.fillStyle = '#facc15';
+                ctx.fillRect(-4, -2, 8, 4);
+                ctx.restore();
+                if (sh.life <= 0) shells.splice(i, 1);
+            }
+
+            // 繪製擊殺衝擊波
+            for (let i = shockwaves.length - 1; i >= 0; i--) {
+                const sw = shockwaves[i];
+                sw.radius += 7;
+                sw.alpha -= 0.055;
+                ctx.strokeStyle = `rgba(250, 204, 21, ${Math.max(0, sw.alpha)})`;
+                ctx.lineWidth = 4;
+                ctx.beginPath();
+                ctx.arc(sw.x, sw.y, sw.radius, 0, Math.PI * 2);
+                ctx.stroke();
+                if (sw.alpha <= 0) shockwaves.splice(i, 1);
+            }
+
+            // 繪製傷害與戰術提示浮動文字
+            for (let i = damagePopups.length - 1; i >= 0; i--) {
+                const d = damagePopups[i];
+                d.y += d.vy;
+                d.life -= 0.022;
+                ctx.save();
+                ctx.globalAlpha = Math.max(0, d.life);
+                ctx.font = `900 ${Math.round(20 * d.scale)}px "Noto Sans TC"`;
+                ctx.textAlign = 'center';
+                ctx.fillStyle = d.customColor || (d.isHeadshot ? '#facc15' : (d.isCrit ? '#fb923c' : '#ffffff'));
+                ctx.strokeStyle = '#000000';
+                ctx.lineWidth = 4;
+                ctx.strokeText(d.text, d.x, d.y);
+                ctx.fillText(d.text, d.x, d.y);
+                ctx.restore();
+                if (d.life <= 0) damagePopups.splice(i, 1);
+            }
+
+            // 動態天氣特效
+            updateAndDrawWeather();
+
+            // 還原開鏡變焦矩陣，確保 HUD 與開鏡準星保持清晰標準比例
+            if (gameState === 'PLAYING' && isScoped) {
+                ctx.restore();
+                ctx.save();
+            }
+
+            // 繪製第一人稱持槍模型、戰術隊友與戰術準星
+            if (gameState === 'PLAYING') {
+                drawSquadAlliesHUD();
+
+                if (isScoped) {
+                    drawSniperScopeOverlay();
+                } else {
+                    drawFirstPersonGun();
+
+                    // 動態準星
+                    const spreadPx = (WEAPONS[currentWeaponKey]?.spread || 0.02) * 320 + gunRecoil * 0.8;
+                    ctx.strokeStyle = '#22d3ee';
+                    ctx.lineWidth = 2;
+                    ctx.beginPath();
+                    ctx.moveTo(pointerX - spreadPx - 10, pointerY);
+                    ctx.lineTo(pointerX - spreadPx, pointerY);
+                    ctx.moveTo(pointerX + spreadPx, pointerY);
+                    ctx.lineTo(pointerX + spreadPx + 10, pointerY);
+                    ctx.moveTo(pointerX, pointerY - spreadPx - 10);
+                    ctx.lineTo(pointerX, pointerY - spreadPx);
+                    ctx.moveTo(pointerX, pointerY + spreadPx);
+                    ctx.lineTo(pointerX, pointerY + spreadPx + 10);
+                    ctx.stroke();
+
+                    ctx.fillStyle = '#ef4444';
+                    ctx.beginPath();
+                    ctx.arc(pointerX, pointerY, 2.5, 0, Math.PI * 2);
+                    ctx.fill();
+                }
+            }
+
+            ctx.restore();
+        }
+
+        // 啟動遊戲渲染
+        window.onload = function() {
+            initWeatherParticles();
+            updateAllCurrencyDisplays();
+            gameLoop();
+        };
+    </script>
+</body>
+</html>
